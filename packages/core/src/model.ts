@@ -156,7 +156,7 @@ const COMMON_SYNC = [
   'collapsed',
 ];
 
-const SYNC_FIELDS: Record<Kind, ReadonlySet<string>> = {
+export const SYNC_FIELDS: Record<Kind, ReadonlySet<string>> = {
   folder: new Set([...COMMON_SYNC, 'pinnedTop', 'share']),
   group: new Set([...COMMON_SYNC, 'pinnedTop', 'locked', 'openAs', 'restoreTarget', 'share']),
   tab: new Set([...COMMON_SYNC, 'url', 'favIconUrl', 'pinOnOpen']),
