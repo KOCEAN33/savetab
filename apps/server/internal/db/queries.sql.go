@@ -320,6 +320,8 @@ func (q *Queries) InsertOps(ctx context.Context, arg InsertOpsParams) (int64, er
 }
 
 const insertSessions = `-- name: InsertSessions :exec
+WITH gone AS (DELETE FROM sessions WHERE expires_at <= now())
+
 INSERT INTO sessions (token_hash, device_id, kind, expires_at)
 VALUES
 ($1::bytea, $2::uuid, 'access', now() + make_interval(secs => $3::float8)),
@@ -334,7 +336,7 @@ type InsertSessionsParams struct {
 	RefreshTTLSeconds float64
 }
 
-// Stores the access and the refresh session of one token pair.
+// Stores the access and the refresh session of one token pair and clears expired sessions.
 func (q *Queries) InsertSessions(ctx context.Context, arg InsertSessionsParams) error {
 	_, err := q.db.Exec(ctx, insertSessions,
 		arg.AccessHash,

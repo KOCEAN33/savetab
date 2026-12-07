@@ -169,6 +169,18 @@ func TestRefreshTokenIsSpentByOneAttempt(t *testing.T) {
 	wantStatus(t, "the new refresh token", createTokens(t, s, refreshGrant(second.RefreshToken)), http.StatusOK)
 }
 
+func TestIssuingTokensDeletesExpiredSessions(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	m := newMember(t, s)
+	staleAccessToken(t, s, m.device)
+
+	wantStatus(t, "refresh", createTokens(t, s, refreshGrant(m.refresh)), http.StatusOK)
+	if n := execSQL(t, s, `SELECT 1 FROM sessions WHERE expires_at <= now()`); n != 0 {
+		t.Errorf("%d expired sessions remain after a refresh, want 0", n)
+	}
+}
+
 func TestTokenRequestMissingAFieldOfItsGrantIsInvalid(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)

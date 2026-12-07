@@ -116,7 +116,9 @@ WHERE code_hash = @code_hash::bytea AND expires_at > now() AND user_id IS NOT NU
 RETURNING user_id::uuid AS user_id, code_challenge;
 
 -- name: InsertSessions :exec
--- Stores the access and the refresh session of one token pair.
+-- Stores the access and the refresh session of one token pair and clears expired sessions.
+WITH gone AS (DELETE FROM sessions WHERE expires_at <= now())
+
 INSERT INTO sessions (token_hash, device_id, kind, expires_at)
 VALUES
 (@access_hash::bytea, @device_id::uuid, 'access', now() + make_interval(secs => @access_ttl_seconds::float8)),
