@@ -11,7 +11,7 @@ Run the first real login against the deployed server. The release workflow deplo
 Orders from the owner that bind P4:
 
 - Ops are end-to-end encrypted. The recovery key is shown once, and the data cannot be recovered without it.
-- A new device joins by the recovery key or by pairing with a signed-in device. Pairing by a hand-started 6-digit code comes first. Pairing that starts by itself after login comes later.
+- A new device joins by the sync passphrase or the recovery key. Pairing goes (`docs/plans/passphrase-keys.md`).
 - The `CLAUDE.md` rule that a join or leave keeps every stored record is a precaution. The owner has not seen records disappear.
 - The check of a step is e2e test code that `pnpm test:e2e` or `pnpm test:e2e:firefox` runs, never a browser driven by hand.
 
@@ -28,4 +28,4 @@ Orders from the owner that bind P4:
 
 ## Pointers
 
-- Deferred server work, the sync page's open follow-ups, the open UI findings, and the items waiting on the owner (a public name for the server, pairing approval): `docs/candidates.md`.
+- Deferred server work, the sync page's open follow-ups, the open UI findings, and the items waiting on the owner (a public name for the server): `docs/candidates.md`.
