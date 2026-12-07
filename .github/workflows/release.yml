@@ -143,7 +143,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: deploy-prod
-    permissions: {}
+    permissions:
+      contents: read
     steps:
       - id: app
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -156,8 +157,26 @@ jobs:
         with:
           repository: KOCEAN33/homelab-workloads
           token: ${{ steps.app.outputs.token }}
+          path: workloads
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          path: release
+          sparse-checkout: |
+            scripts
+            apps/server/api
+          persist-credentials: false
+
+      # The issuer's client lists the callback by hand, so a release that moves it would deploy a
+      # server no one can log in to.
+      - name: Check the issuer takes the login callback
+        run: |
+          values=$(yq eval-all '. as $f ireduce ({}; . * $f)' workloads/savetab/envs/default.yaml workloads/savetab/envs/prod.yaml)
+          release/scripts/check-login-redirect.sh "$(yq .oidc.issuer <<<"$values")" "$(yq .oidc.clientId <<<"$values")" "https://$(yq .host <<<"$values")"
 
       - name: Set image.tag and chartRevision
+        working-directory: workloads
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BOT: ${{ steps.app.outputs.app-slug }}[bot]
