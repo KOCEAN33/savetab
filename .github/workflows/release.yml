@@ -35,7 +35,7 @@ jobs:
           ref: main
           fetch-depth: 0
           persist-credentials: false
-      - run: pipx install python-semantic-release==10.7.0
+      - run: scripts/install-python-tools.sh semantic-release
       # The GitHub Release is made by the publish job, with the assets.
       - id: version
         run: semantic-release -c releaserc.toml version --no-changelog --no-vcs-release

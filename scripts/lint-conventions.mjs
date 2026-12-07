@@ -39,6 +39,20 @@ for (const file of walk(root)) {
     errors.push(`${rel(file)} has typescript ${version}. TypeScript stays on 6.x.`);
 }
 
+// A tool a workflow installs is held to a hash: Python tools through scripts/install-python-tools.sh,
+// a downloaded file by a sha256sum check on the next line.
+const workflows = path.join(root, '.github/workflows');
+for (const name of readdirSync(workflows)) {
+  const lines = readFileSync(path.join(workflows, name), 'utf8').split('\n');
+  lines.forEach((line, i) => {
+    const where = `.github/workflows/${name}:${i + 1}`;
+    if (/\bpipx? install\b/.test(line))
+      errors.push(`${where} installs a Python tool unpinned. Add it to .github/requirements and run scripts/install-python-tools.sh.`);
+    if (/\bcurl\b.*\s-\w*o\b/.test(line) && !/sha256sum -c/.test(lines[i + 1] ?? ''))
+      errors.push(`${where} downloads a file with no sha256sum -c on the next line.`);
+  });
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);
