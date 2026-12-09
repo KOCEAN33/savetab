@@ -108,7 +108,7 @@ Heavy-tab users open the list after storing a window, or to find one tab among h
 - Spacing scale: 4, 8, 12, 20, 32. Tight inside a group (rows touch), 32 between groups, 12 between the favicon and the title.
 - Grid and max width: one centered column, max 960px on the list page and 760px on the form pages. Why: tab titles are long, and at 960px most titles and their domains fit one line on a laptop screen without the two drifting apart. Forms read better narrow.
 - The top bar sticks to the top of the viewport and holds the search field, so search stays one keystroke away at any scroll position. The head of the group being scrolled sticks under it, so its name and actions stay in reach inside a long group.
-- Folders are chips under the top bar: the path to the open folder, then its child folders. The list body holds groups only.
+- Folders are chips under the top bar: the path to the open folder, the open folder among its siblings, then its child folders. A sibling stays one click away. The list body holds groups only.
 - First thing the eye lands on: the search field, then the newest group's first tab titles.
 
 ## Elevation & Depth

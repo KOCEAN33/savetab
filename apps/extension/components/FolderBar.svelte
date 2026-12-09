@@ -23,8 +23,14 @@
 
   const open = $derived(current ? (view.get(current) as Folder | undefined) : undefined);
   const shared = $derived(open && activeShare(open));
-  const trail = $derived(open ? [...view.path(open.id), open] : []);
-  const inside = $derived(view.children(current).filter((i) => i.kind === 'folder'));
+  const trail = $derived(open ? view.path(open.id) : []);
+  /** The open folder's level stays in view, so a sibling is one click away. */
+  const level = $derived(open ? folders(open.parentId) : []);
+  const inside = $derived(folders(current));
+
+  function folders(parent: Id | null) {
+    return view.children(parent).filter((i) => i.kind === 'folder') as Folder[];
+  }
 
   /** Drop zones hold only the dragged row's placeholder while it hovers, keyed by drag type and folder. */
   let drops = $state<Record<string, Item[]>>({});
@@ -71,26 +77,34 @@
   </span>
 {/snippet}
 
+{#snippet more(f: Folder)}
+  <button
+    class="icon-button"
+    title={t('menuMore')}
+    aria-label={t('moreActionsFor', { name: f.title || t('untitledFolder') })}
+    aria-haspopup="menu"
+    aria-expanded={menu.id === f.id}
+    onclick={(e) => toggleMenu(f.id, e.currentTarget)}><Icon name="more" /></button
+  >
+  {#if shared}<span class="meta">{t('sharedUntil', { date: shortDate(shared.expiresAt) })}</span>{/if}
+{/snippet}
+
 <nav class="folder-bar" aria-label={t('folders')}>
   {@render chip(null)}
   {#each trail as f (f.id)}
     <span class="meta">/</span>
     {@render chip(f as Folder)}
   {/each}
-  {#if open}
-    <button
-      class="icon-button"
-      title={t('menuMore')}
-      aria-label={t('moreActionsFor', { name: open.title || t('untitledFolder') })}
-      aria-haspopup="menu"
-      aria-expanded={menu.id === open.id}
-      onclick={(e) => toggleMenu(open.id, e.currentTarget)}><Icon name="more" /></button
-    >
-    {#if shared}<span class="meta">{t('sharedUntil', { date: shortDate(shared.expiresAt) })}</span>{/if}
-  {/if}
+  {#if open}<span class="meta">/</span>{/if}
+  {#each level as f (f.id)}
+    {@render chip(f)}
+    {#if f.id === open?.id}
+      {@render more(f)}
+    {/if}
+  {/each}
   {#if inside.length > 0}<span class="chip-gap"></span>{/if}
   {#each inside as f (f.id)}
-    {@render chip(f as Folder)}
+    {@render chip(f)}
   {/each}
   <button class="chip chip-add" onclick={onnew}><Icon name="plus" />{t('newFolder')}</button>
 </nav>

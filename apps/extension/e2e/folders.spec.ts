@@ -37,6 +37,27 @@ test('makes a folder, drags a group onto its chip, opens it, and returns through
   await expect(main.locator('.tab-link')).toHaveCount(0);
 });
 
+test('an open folder keeps its sibling folders in the bar', async ({ context, worker, extensionId }) => {
+  await openPages(context, ['s1']);
+  await sendWindow(worker);
+  const list = await onetabPage(context, extensionId);
+  const nav = list.getByRole('main').getByRole('navigation', { name: 'Folders' });
+  for (const name of ['Work', 'Home']) {
+    await nav.getByRole('button', { name: 'New folder' }).click();
+    await list.getByRole('textbox', { name: 'Folder name' }).fill(name);
+    await list.keyboard.press('Enter');
+  }
+  const work = nav.getByRole('button', { name: 'Work', exact: true });
+  const home = nav.getByRole('button', { name: 'Home', exact: true });
+
+  await work.click();
+  await expect(work).toHaveAttribute('aria-current', 'page');
+  await expect(home).toBeVisible();
+  await home.click();
+  await expect(home).toHaveAttribute('aria-current', 'page');
+  await expect(work).not.toHaveAttribute('aria-current', 'page');
+});
+
 test('ticked tabs dropped on a folder chip become a new group in it', async ({ context, worker, extensionId }) => {
   await openPages(context, ['k1', 'k2', 'k3']);
   await sendWindow(worker);
