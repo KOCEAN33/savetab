@@ -8,7 +8,7 @@ rules:
       call on the default logger writes a second line.
     paths:
       exclude:
-        - internal/platform/logline
+        - "**/internal/platform/logline/**"
         # A test writes no line, and t.Error has the shape of a logger call.
         - "*_test.go"
     pattern-either:
