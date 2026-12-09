@@ -47,3 +47,10 @@ func (c Caller) RequireKeyed(op string) error {
 	}
 	return errs.New(errs.KeyGeneration, op, "the device has not proved the user's current account key")
 }
+
+// requireGeneration is RequireKeyed against the user's generation as read under the user's row
+// lock, which a reset may have raised since the caller was authorized.
+func (c Caller) requireGeneration(op string, userGeneration *int32) error {
+	c.UserGeneration = userGeneration
+	return c.RequireKeyed(op)
+}

@@ -15,17 +15,22 @@ type Snapshot struct {
 	Ciphertext []byte
 }
 
-// PutSnapshot replaces the user's snapshot and deletes the ops it covers. A seq at or above the
+// PutSnapshot replaces the caller's user's snapshot and deletes the ops it covers. A caller
+// whose generation is no longer the user's gives a KeyGeneration error, a seq at or above the
 // log's next seq is Invalid, and one at or below the stored snapshot's seq is a Conflict.
-func (b *Bus) PutSnapshot(ctx context.Context, userID uuid.UUID, snap Snapshot) error {
+func (b *Bus) PutSnapshot(ctx context.Context, c Caller, snap Snapshot) error {
+	userID := c.UserID
 	return b.store.InTx(ctx, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		// The same row lock a push takes, so no op lands at or below snap.Seq after the check.
-		next, err := q.LockNextSeq(ctx, userID)
+		user, err := q.LockAccountKey(ctx, userID)
 		if err != nil {
 			return err
 		}
-		if snap.Seq >= next {
+		if err := c.requireGeneration("put snapshot", user.KeyGeneration); err != nil {
+			return err
+		}
+		if snap.Seq >= user.NextSeq {
 			return errs.New(errs.Invalid, "put snapshot", "the snapshot seq is above the log's last seq")
 		}
 		stored, err := q.UpsertSnapshot(ctx, db.UpsertSnapshotParams{UserID: userID, Seq: snap.Seq, Ciphertext: snap.Ciphertext})

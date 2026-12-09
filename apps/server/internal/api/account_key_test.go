@@ -179,8 +179,8 @@ func TestResetLeavesOnlyTheNewSnapshotAndCutsOffTheOtherDevices(t *testing.T) {
 	wantStatus(t, "reset to generation 2", resetAccountKey(t, s, a, resetBody(2, newProof, 'n', "new")), http.StatusNoContent)
 
 	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", a.access, nil), http.StatusOK))
-	if snap.Seq != ops[2].Seq || string(snap.Data) != "new" {
-		t.Errorf("read the snapshot at seq %d %q, want the reset's at seq %d %q", snap.Seq, snap.Data, ops[2].Seq, "new")
+	if snap.Seq != ops[2].Seq+1 || string(snap.Data) != "new" {
+		t.Errorf("read the snapshot at seq %d %q, want the reset's at the seq after the last op, %d %q", snap.Seq, snap.Data, ops[2].Seq+1, "new")
 	}
 	wantProblem(t, "list ops from the start", call(t, s, "GET", "/v2/ops", a.access, nil), http.StatusConflict)
 	if rest := listOps(t, s, a, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(rest) != 0 {
@@ -206,6 +206,25 @@ func TestResetLeavesOnlyTheNewSnapshotAndCutsOffTheOtherDevices(t *testing.T) {
 	must(t, "push after the new proof", pushOps(t, s, b, op), http.StatusOK)
 	if rest := listOps(t, s, a, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(rest) != 1 || rest[0].Seq != snap.Seq+1 || string(rest[0].Data) != "after" {
 		t.Errorf("after the reset's seq listed %+v, want the one op pushed after at seq %d", rest, snap.Seq+1)
+	}
+}
+
+func TestResetOfAUserWithoutOpsSendsEveryOtherDeviceToItsSnapshot(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	a := newMember(t, s)
+	b := a.another(t, s, "second")
+	newProof := sealedBytes(32, 'n')
+	must(t, "reset", resetAccountKey(t, s, a, resetBody(2, newProof, 'n', "new")), http.StatusNoContent)
+
+	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", a.access, nil), http.StatusOK))
+	if snap.Seq < 1 || string(snap.Data) != "new" {
+		t.Errorf("read the snapshot at seq %d %q, want the reset's at a seq of 1 or more", snap.Seq, snap.Data)
+	}
+	must(t, "the new proof", proveKey(t, s, b, 2, newProof), http.StatusNoContent)
+	wantProblem(t, "the other device lists ops from the start", call(t, s, "GET", "/v2/ops", b.access, nil), http.StatusConflict)
+	if rest := listOps(t, s, b, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(rest) != 0 {
+		t.Errorf("after the reset's seq listed %+v, want no op", rest)
 	}
 }
 

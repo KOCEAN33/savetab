@@ -15,7 +15,7 @@ func (h *Handlers) GetSnapshot(ctx context.Context, _ GetSnapshotRequestObject) 
 }
 
 func (h *Handlers) PutSnapshot(ctx context.Context, req PutSnapshotRequestObject) (PutSnapshotResponseObject, error) {
-	err := h.bus.PutSnapshot(ctx, callerOf(ctx).UserID, bus.Snapshot{Seq: req.Body.Seq, Ciphertext: req.Body.Data})
+	err := h.bus.PutSnapshot(ctx, callerOf(ctx), bus.Snapshot{Seq: req.Body.Seq, Ciphertext: req.Body.Data})
 	if err != nil {
 		return nil, err
 	}

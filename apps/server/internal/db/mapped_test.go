@@ -17,7 +17,7 @@ func TestAGeneratedQueryReturnsAKindedError(t *testing.T) {
 	store, _ := openStore(t)
 	ctx := context.Background()
 
-	if _, err := store.Queries().LockNextSeq(ctx, nobody); errs.KindOf(err) != errs.NotFound {
+	if _, err := store.Queries().LockAccountKey(ctx, nobody); errs.KindOf(err) != errs.NotFound {
 		t.Errorf("one row of a missing user: kind %d, want NotFound (%v)", errs.KindOf(err), err)
 	}
 	_, err := store.Queries().OpsAfter(cancelled(), db.OpsAfterParams{UserID: nobody, MaxOps: 1})
@@ -38,7 +38,7 @@ func TestAGeneratedQueryInATransactionReturnsAKindedError(t *testing.T) {
 
 	var inside error
 	if err := store.InTx(ctx, func(tx pgx.Tx) error {
-		_, inside = db.New(tx).LockNextSeq(ctx, nobody)
+		_, inside = db.New(tx).LockAccountKey(ctx, nobody)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

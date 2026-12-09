@@ -113,9 +113,10 @@ func (b *Bus) PutWrap(ctx context.Context, c Caller, generation int32, wrap Wrap
 }
 
 // ResetAccountKey replaces the user's account key with the next generation. It deletes the
-// user's ops and snapshot, stores key.Snapshot at the seq before the log's next one, and marks
-// the caller keyed at the new generation, so every other device must prove the new key. A
-// generation that is not the current one plus 1 gives a Conflict error.
+// user's ops and snapshot, stores key.Snapshot at a seq it takes from the log, and marks the
+// caller keyed at the new generation, so every other device must prove the new key. The
+// snapshot's seq is above every seq a device has read, so each device's next pull is sent to
+// it. A generation that is not the current one plus 1 gives a Conflict error.
 func (b *Bus) ResetAccountKey(ctx context.Context, c Caller, key NewAccountKey) error {
 	return b.store.InTx(ctx, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -128,14 +129,17 @@ func (b *Bus) ResetAccountKey(ctx context.Context, c Caller, key NewAccountKey) 
 		if user.KeyGeneration == nil || key.Generation != *user.KeyGeneration+1 {
 			return errs.New(errs.Conflict, "reset account key", "the generation is not the current one plus 1")
 		}
-		last := user.NextSeq - 1
-		if err := q.DeleteOpsThrough(ctx, db.DeleteOpsThroughParams{UserID: c.UserID, Seq: last}); err != nil {
+		seq := user.NextSeq
+		if err := q.DeleteOpsThrough(ctx, db.DeleteOpsThroughParams{UserID: c.UserID, Seq: seq}); err != nil {
 			return err
 		}
 		if err := q.DeleteSnapshot(ctx, c.UserID); err != nil {
 			return err
 		}
-		if _, err := q.UpsertSnapshot(ctx, db.UpsertSnapshotParams{UserID: c.UserID, Seq: last, Ciphertext: key.Snapshot}); err != nil {
+		if _, err := q.UpsertSnapshot(ctx, db.UpsertSnapshotParams{UserID: c.UserID, Seq: seq, Ciphertext: key.Snapshot}); err != nil {
+			return err
+		}
+		if err := q.SetNextSeq(ctx, db.SetNextSeqParams{UserID: c.UserID, NextSeq: seq + 1}); err != nil {
 			return err
 		}
 		return storeGeneration(ctx, q, c, key)

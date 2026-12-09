@@ -26,7 +26,8 @@ type StoredOp struct {
 }
 
 // PushOps adds the ops to the caller's log in the given order. An op id the user already
-// pushed is skipped, so a device can retry a push whose answer it lost.
+// pushed is skipped, so a device can retry a push whose answer it lost. A caller whose
+// generation is no longer the user's gives a KeyGeneration error.
 func (b *Bus) PushOps(ctx context.Context, c Caller, ops []NewOp) error {
 	ids := make([]uuid.UUID, 0, len(ops))
 	ciphertexts := make([][]byte, 0, len(ops))
@@ -43,17 +44,20 @@ func (b *Bus) PushOps(ctx context.Context, c Caller, ops []NewOp) error {
 		q := db.New(tx)
 		// The row lock makes one user's pushes run one at a time, so a reader that has seen
 		// seq n never later finds a new op at or below n.
-		next, err := q.LockNextSeq(ctx, c.UserID)
+		user, err := q.LockAccountKey(ctx, c.UserID)
 		if err != nil {
 			return err
 		}
+		if err := c.requireGeneration("push ops", user.KeyGeneration); err != nil {
+			return err
+		}
 		inserted, err := q.InsertOps(ctx, db.InsertOpsParams{
-			UserID: c.UserID, DeviceID: c.DeviceID, FirstSeq: next, OpIDs: ids, Ciphertexts: ciphertexts,
+			UserID: c.UserID, DeviceID: c.DeviceID, FirstSeq: user.NextSeq, OpIDs: ids, Ciphertexts: ciphertexts,
 		})
 		if err != nil {
 			return err
 		}
-		return q.SetNextSeq(ctx, db.SetNextSeqParams{UserID: c.UserID, NextSeq: next + inserted})
+		return q.SetNextSeq(ctx, db.SetNextSeqParams{UserID: c.UserID, NextSeq: user.NextSeq + inserted})
 	})
 }
 

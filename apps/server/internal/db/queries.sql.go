@@ -382,8 +382,8 @@ type LockAccountKeyRow struct {
 	KeyGeneration *int32
 }
 
-// The user's next seq and account key generation. It locks the user's row until the
-// transaction ends, the same lock a push takes.
+// The seq the user's next op gets and the user's account key generation. It locks the user's
+// row until the transaction ends, which every write to the user's log takes.
 func (q *Queries) LockAccountKey(ctx context.Context, userID uuid.UUID) (LockAccountKeyRow, error) {
 	row := q.db.QueryRow(ctx, lockAccountKey, userID)
 	var i LockAccountKeyRow
@@ -404,18 +404,6 @@ type LockIdentityParams struct {
 func (q *Queries) LockIdentity(ctx context.Context, arg LockIdentityParams) error {
 	_, err := q.db.Exec(ctx, lockIdentity, arg.Issuer, arg.Subject)
 	return err
-}
-
-const lockNextSeq = `-- name: LockNextSeq :one
-SELECT next_seq FROM users WHERE id = $1::uuid FOR UPDATE
-`
-
-// The seq the user's next op gets. It locks the user's row until the transaction ends.
-func (q *Queries) LockNextSeq(ctx context.Context, userID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, lockNextSeq, userID)
-	var next_seq int64
-	err := row.Scan(&next_seq)
-	return next_seq, err
 }
 
 const opsAfter = `-- name: OpsAfter :many

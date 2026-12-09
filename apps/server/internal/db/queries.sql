@@ -1,7 +1,3 @@
--- name: LockNextSeq :one
--- The seq the user's next op gets. It locks the user's row until the transaction ends.
-SELECT next_seq FROM users WHERE id = @user_id::uuid FOR UPDATE;
-
 -- name: InsertOps :execrows
 -- Appends the ops in the given order from first_seq on, skipping an op id the user already
 -- pushed. The filter runs before row_number, so a skipped op leaves no gap.
@@ -50,8 +46,8 @@ UPDATE devices SET revoked_at = now()
 WHERE id = @device_id::uuid AND user_id = @user_id::uuid AND revoked_at IS NULL;
 
 -- name: LockAccountKey :one
--- The user's next seq and account key generation. It locks the user's row until the
--- transaction ends, the same lock a push takes.
+-- The seq the user's next op gets and the user's account key generation. It locks the user's
+-- row until the transaction ends, which every write to the user's log takes.
 SELECT next_seq, key_generation FROM users WHERE id = @user_id::uuid FOR UPDATE;
 
 -- name: SetAccountKey :exec
