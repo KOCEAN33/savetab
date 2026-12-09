@@ -144,10 +144,14 @@ func NewServer(cfg httpserver.Config, logger *slog.Logger, b *bus.Bus, login *ap
 		HandlerErrorFunc:         httpserver.Problem,
 		ResponseErrorHandlerFunc: httpserver.Problem,
 	})
+	authenticate, err := api.Authenticate(b, spec, httpserver.Problem)
+	if err != nil {
+		return nil, fmt.Errorf("read the access of the embedded contract: %w", err)
+	}
 	return httpserver.New(cfg, logger, b, func(r gin.IRouter) {
 		api.RegisterHandlersWithOptions(r, strict, api.GinServerOptions{
 			Middlewares: []api.MiddlewareFunc{
-				api.Authenticate(b, spec, httpserver.Problem),
+				authenticate,
 				api.MiddlewareFunc(httpserver.BodyLimit(api.BodyLimits(spec))),
 				api.MiddlewareFunc(validate),
 			},

@@ -256,6 +256,10 @@ func kindNameOf(err error) string {
 		return "cancelled"
 	case errs.Unavailable:
 		return "unavailable"
+	case errs.KeyGeneration:
+		return "key_generation"
+	case errs.KeyProof:
+		return "key_proof"
 	}
 	return "internal"
 }

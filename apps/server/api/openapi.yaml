@@ -4,9 +4,13 @@ info:
   version: "2"
   description: >-
     The sync API of the savetab extension. The server stores ciphertext only: every `data`
-    field and every pairing message is sealed on a device, base64 in JSON.
+    field and every wrap is sealed on a device, base64 in JSON.
     A time is an RFC 3339 string in UTC. An error is an RFC 9457 problem whose `type` is
     `/problems/<kind>`. Every operation can also answer 404, 405, 413, 499, 500, and 503 problems.
+    `x-savetab-access` names who may call an operation: `open` needs no token, `signed-in`
+    a token of a device that is not revoked, and `keyed` a signed-in device that has proved
+    the user's current account key generation. A keyed operation answers any other signed-in
+    device 403 `/problems/key-generation`.
 servers:
   - url: /
 security:
@@ -14,9 +18,8 @@ security:
 tags:
   - name: login
   - name: ops
-  - name: key
+  - name: account-key
   - name: snapshot
-  - name: pairings
   - name: devices
   - name: shares
 
@@ -24,6 +27,7 @@ paths:
   /v2/authorizations:
     get:
       operationId: startAuthorization
+      x-savetab-access: open
       tags: [login]
       summary: Send the browser to the OIDC issuer.
       security: []
@@ -52,6 +56,7 @@ paths:
   /v2/authorizations/callback:
     get:
       operationId: finishAuthorization
+      x-savetab-access: open
       tags: [login]
       summary: Take the issuer's answer and send the browser back to the client.
       description: >-
@@ -79,6 +84,7 @@ paths:
   /v2/tokens:
     post:
       operationId: createTokens
+      x-savetab-access: open
       tags: [login]
       summary: Trade a login code or a refresh token for a token pair.
       description: >-
@@ -103,6 +109,7 @@ paths:
   /v2/ops:
     post:
       operationId: pushOps
+      x-savetab-access: keyed
       tags: [ops]
       summary: Append ops to the caller's log.
       description: An op whose id the log already holds is skipped, so a retried push succeeds.
@@ -120,8 +127,10 @@ paths:
               schema: { $ref: "#/components/schemas/PushOpsResponse" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
     get:
       operationId: listOps
+      x-savetab-access: keyed
       tags: [ops]
       summary: Read the caller's log after a seq, oldest first.
       description: >-
@@ -143,38 +152,93 @@ paths:
               schema: { $ref: "#/components/schemas/OpList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
-  /v2/key:
+  /v2/account-key:
     get:
-      operationId: getKey
-      tags: [key]
-      summary: Read the caller's wrapped data key.
+      operationId: getAccountKey
+      x-savetab-access: signed-in
+      tags: [account-key]
+      summary: Read the wraps of the caller's account key at its current generation.
       responses:
         "200":
-          description: The wrapped key.
+          description: The account key's wraps.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Key" }
+              schema: { $ref: "#/components/schemas/AccountKey" }
         "401": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
     put:
-      operationId: putKey
-      tags: [key]
-      summary: Store the caller's wrapped data key, once.
+      operationId: putAccountKey
+      x-savetab-access: signed-in
+      tags: [account-key]
+      summary: Store the caller's first account key, and mark the caller keyed at generation 1.
+      description: A user who has an account key answers 409.
       x-body-limit-bytes: 8192
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Key" }
+            schema: { $ref: "#/components/schemas/PutAccountKeyRequest" }
       responses:
         "204": { description: Stored. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
+  /v2/account-key/wraps/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        schema: { $ref: "#/components/schemas/WrapKind" }
+    put:
+      operationId: putAccountKeyWrap
+      x-savetab-access: keyed
+      tags: [account-key]
+      summary: Replace one wrap of the account key's current generation.
+      description: >-
+        Changes the passphrase or makes a new recovery key. `kdf` is required for the
+        passphrase wrap and absent from the recovery wrap. A generation that is not the
+        current one answers 409.
+      x-body-limit-bytes: 8192
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PutWrapRequest" }
+      responses:
+        "204": { description: Replaced. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v2/account-key/reset:
+    post:
+      operationId: resetAccountKey
+      x-savetab-access: keyed
+      tags: [account-key]
+      summary: Replace the account key with the next generation, and the log with one snapshot.
+      description: >-
+        Deletes the caller's ops and snapshot, stores the new wraps and proof, stores the
+        snapshot at the seq before the log's next one, and marks the caller keyed at the new
+        generation. Every other device answers 403 `/problems/key-generation` until it proves
+        the new key. A generation that is not the current one plus 1 answers 409.
+      x-body-limit-bytes: 67108864
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResetAccountKeyRequest" }
+      responses:
+        "204": { description: Reset. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /v2/snapshot:
     get:
       operationId: getSnapshot
+      x-savetab-access: keyed
       tags: [snapshot]
       summary: Read the caller's snapshot.
       responses:
@@ -184,9 +248,11 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Snapshot" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
     put:
       operationId: putSnapshot
+      x-savetab-access: keyed
       tags: [snapshot]
       summary: Replace the caller's snapshot with one of a later seq.
       description: A seq past the end of the log answers 400. A seq not after the stored snapshot's answers 409.
@@ -200,88 +266,12 @@ paths:
         "204": { description: Stored. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-  /v2/pairings:
-    post:
-      operationId: createPairing
-      tags: [pairings]
-      summary: Open a pairing for the calling device, the new one.
-      description: >-
-        Replaces a pairing the device still has open. `id` is the client's idempotency key:
-        an id that a pairing already has answers 409.
-      x-body-limit-bytes: 8192
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/CreatePairingRequest" }
-      responses:
-        "201":
-          description: The pairing.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Pairing" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "409": { $ref: "#/components/responses/Problem" }
-    get:
-      operationId: listPairings
-      tags: [pairings]
-      summary: List the caller's pairings that have not expired, oldest first.
-      parameters:
-        - $ref: "#/components/parameters/PageSize"
-        - $ref: "#/components/parameters/PageToken"
-      responses:
-        "200":
-          description: One page of pairings.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/PairingList" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-  /v2/pairings/{pairing_id}:
-    parameters:
-      - name: pairing_id
-        in: path
-        required: true
-        schema: { type: string, format: uuid }
-    get:
-      operationId: getPairing
-      tags: [pairings]
-      summary: Read one of the caller's pairings.
-      responses:
-        "200":
-          description: The pairing.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Pairing" }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
-        "404": { $ref: "#/components/responses/Problem" }
-    put:
-      operationId: putPairingMessage
-      tags: [pairings]
-      summary: Store one message of the exchange.
-      description: >-
-        The order is `old_public` from a signed-in device, `new_public` from the new device,
-        then `wrapped_key` from a signed-in device. Each is set once. A message from the wrong
-        side answers 403, one out of order or already set 409.
-      x-body-limit-bytes: 8192
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/PairingMessage" }
-      responses:
-        "204": { description: Stored. }
-        "400": { $ref: "#/components/responses/Problem" }
-        "401": { $ref: "#/components/responses/Problem" }
         "403": { $ref: "#/components/responses/Problem" }
-        "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
   /v2/devices:
     get:
       operationId: listDevices
+      x-savetab-access: signed-in
       tags: [devices]
       summary: List the caller's devices, oldest first.
       parameters:
@@ -295,6 +285,26 @@ paths:
               schema: { $ref: "#/components/schemas/DeviceList" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+  /v2/devices/current/key-proof:
+    post:
+      operationId: proveDeviceKey
+      x-savetab-access: signed-in
+      tags: [devices]
+      summary: Mark the calling device keyed at a generation by proving it holds that account key.
+      description: >-
+        A proof that is not the one stored for the user's current generation answers 403
+        `/problems/key-proof`.
+      x-body-limit-bytes: 8192
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/KeyProof" }
+      responses:
+        "204": { description: The device is keyed. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /v2/devices/{device_id}:
     parameters:
       - name: device_id
@@ -303,16 +313,19 @@ paths:
         schema: { type: string, format: uuid }
     delete:
       operationId: deleteDevice
+      x-savetab-access: signed-in
       tags: [devices]
       summary: Revoke one of the caller's devices and its tokens.
       responses:
         "204": { description: Revoked. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
   /v2/shares:
     post:
       operationId: createShare
+      x-savetab-access: keyed
       tags: [shares]
       summary: Store a sealed group for its share URL.
       description: "`id` is the client's idempotency key: an id that a share already has answers 409."
@@ -330,6 +343,7 @@ paths:
               schema: { $ref: "#/components/schemas/ShareCreated" }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
   /v2/shares/{share_id}:
     parameters:
@@ -339,6 +353,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: getShare
+      x-savetab-access: open
       tags: [shares]
       summary: Read a share. The share URL is the only credential.
       security: []
@@ -352,12 +367,14 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
     delete:
       operationId: deleteShare
+      x-savetab-access: keyed
       tags: [shares]
       summary: Stop sharing one of the caller's shares.
       responses:
         "204": { description: Deleted. }
         "400": { $ref: "#/components/responses/Problem" }
         "401": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
   /v2/shares/{share_id}/view:
     parameters:
@@ -367,6 +384,7 @@ paths:
         schema: { type: string, format: uuid }
     get:
       operationId: viewShare
+      x-savetab-access: open
       tags: [shares]
       summary: The web page that opens a share in a browser.
       description: >-
@@ -487,53 +505,77 @@ components:
         device_id: { type: string, format: uuid }
         data: { type: string, format: byte }
         received_at: { type: string, format: date-time }
-    Key:
+    WrapKind:
+      type: string
+      enum: [passphrase, recovery]
+    KDF:
       type: object
-      required: [data]
+      required: [alg, t, m, p, salt]
+      description: The Argon2id parameters that derive the passphrase wrap's key from the passphrase.
       properties:
+        alg: { type: string, enum: [argon2id] }
+        t: { type: integer, format: int32, minimum: 1 }
+        m: { type: integer, format: int32, minimum: 1 }
+        p: { type: integer, format: int32, minimum: 1 }
+        salt: { type: string, format: byte, minLength: 24, maxLength: 24, description: 16 bytes. }
+    Wrap:
+      type: object
+      required: [kind, data]
+      description: The account key sealed under one key-encryption key. `kdf` is on the passphrase wrap only.
+      properties:
+        kind: { $ref: "#/components/schemas/WrapKind" }
+        kdf: { $ref: "#/components/schemas/KDF" }
         data: { type: string, format: byte, minLength: 1, maxLength: 1368, description: At most 1024 bytes. }
+    WrapPair:
+      type: array
+      description: One passphrase wrap and one recovery wrap.
+      minItems: 2
+      maxItems: 2
+      items: { $ref: "#/components/schemas/Wrap" }
+    AccountKey:
+      type: object
+      required: [generation, wraps]
+      properties:
+        generation: { type: integer, format: int32, minimum: 1 }
+        wraps: { $ref: "#/components/schemas/WrapPair" }
+    PutAccountKeyRequest:
+      type: object
+      required: [generation, wraps, proof]
+      properties:
+        generation: { type: integer, format: int32, minimum: 1, maximum: 1 }
+        wraps: { $ref: "#/components/schemas/WrapPair" }
+        proof: { type: string, format: byte, minLength: 44, maxLength: 44, description: "The key proof of the generation: 32 bytes." }
+    KeyProof:
+      type: object
+      required: [generation, proof]
+      properties:
+        generation: { type: integer, format: int32, minimum: 1 }
+        proof: { type: string, format: byte, minLength: 44, maxLength: 44, description: "The key proof of the generation: 32 bytes." }
+    PutWrapRequest:
+      type: object
+      required: [generation, data]
+      properties:
+        generation: { type: integer, format: int32, minimum: 1 }
+        kdf: { $ref: "#/components/schemas/KDF" }
+        data: { type: string, format: byte, minLength: 1, maxLength: 1368, description: At most 1024 bytes. }
+    ResetAccountKeyRequest:
+      type: object
+      required: [generation, wraps, proof, snapshot]
+      properties:
+        generation: { type: integer, format: int32, minimum: 1 }
+        wraps: { $ref: "#/components/schemas/WrapPair" }
+        proof: { type: string, format: byte, minLength: 44, maxLength: 44, description: "The key proof of the generation: 32 bytes." }
+        snapshot:
+          type: object
+          required: [data]
+          properties:
+            data: { type: string, format: byte, minLength: 1 }
     Snapshot:
       type: object
       required: [seq, data]
       properties:
         seq: { type: integer, format: int64, minimum: 1, description: The last seq the snapshot holds. }
         data: { type: string, format: byte, minLength: 1 }
-    CreatePairingRequest:
-      type: object
-      required: [id, commitment]
-      properties:
-        id: { type: string, format: uuid }
-        commitment: { type: string, format: byte, minLength: 44, maxLength: 44, description: "A SHA-256: 32 bytes." }
-    Pairing:
-      type: object
-      required: [id, new_device_id, new_device_name, commitment, expires_at]
-      properties:
-        id: { type: string, format: uuid }
-        new_device_id: { type: string, format: uuid }
-        new_device_name: { type: string }
-        commitment: { type: string, format: byte }
-        old_public: { type: string, format: byte }
-        new_public: { type: string, format: byte }
-        wrapped_key: { type: string, format: byte }
-        expires_at: { type: string, format: date-time }
-    PairingList:
-      type: object
-      required: [pairings]
-      properties:
-        pairings:
-          type: array
-          items: { $ref: "#/components/schemas/Pairing" }
-        next_page_token: { type: string, description: Absent on the last page. }
-    PairingMessage:
-      type: object
-      description: Exactly one of the three messages, at most 1024 bytes.
-      minProperties: 1
-      maxProperties: 1
-      additionalProperties: false
-      properties:
-        old_public: { type: string, format: byte, minLength: 1, maxLength: 1368 }
-        new_public: { type: string, format: byte, minLength: 1, maxLength: 1368 }
-        wrapped_key: { type: string, format: byte, minLength: 1, maxLength: 1368 }
     Device:
       type: object
       required: [id, name, created_at, current]

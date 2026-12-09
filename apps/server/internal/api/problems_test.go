@@ -1,14 +1,13 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
-
-	"github.com/KOCEAN33/savetab/apps/server/internal/api"
 )
 
 // fillPath puts a fresh uuid in each path parameter of a contract path.
@@ -28,9 +27,9 @@ func TestMalformedJSONIsAnInvalidProblemListingItsErrors(t *testing.T) {
 	s := newServer(t)
 	m := newMember(t, s)
 	for name, c := range map[string]struct{ method, path, token, body string }{
-		"POST /v2/ops":    {"POST", "/v2/ops", m.access, `{"ops": [`},
-		"PUT /v2/key":     {"PUT", "/v2/key", m.access, "not json"},
-		"POST /v2/tokens": {"POST", "/v2/tokens", "", "{"},
+		"POST /v2/ops":        {"POST", "/v2/ops", m.access, `{"ops": [`},
+		"PUT /v2/account-key": {"PUT", "/v2/account-key", m.access, "not json"},
+		"POST /v2/tokens":     {"POST", "/v2/tokens", "", "{"},
 	} {
 		p := wantProblem(t, name, call(t, s, c.method, c.path, c.token, []byte(c.body)), http.StatusBadRequest)
 		if p.Errors == nil || len(*p.Errors) == 0 {
@@ -58,7 +57,7 @@ func TestWrongMethodOnAKnownPathIsAMethodNotAllowedProblem(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
 	m := newMember(t, s)
-	for _, route := range []string{"DELETE /v2/ops", "POST /v2/key", "PUT /v2/devices", "GET /v2/tokens", "POST /v2/shares/" + uuid.NewString()} {
+	for _, route := range []string{"DELETE /v2/ops", "POST /v2/account-key", "PUT /v2/devices", "GET /v2/tokens", "POST /v2/shares/" + uuid.NewString()} {
 		method, path, _ := strings.Cut(route, " ")
 		wantProblem(t, route, call(t, s, method, path, m.access, nil), http.StatusMethodNotAllowed)
 	}
@@ -96,20 +95,21 @@ func TestBodyExactlyAtItsLimitIsNotRefusedForItsSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keyLimit, ok := bodyLimit(t, doc.Paths.Value("/v2/key").Put)
+	keyLimit, ok := bodyLimit(t, doc.Paths.Value("/v2/account-key").Put)
 	if !ok {
-		t.Fatal("PUT /v2/key has no x-body-limit-bytes")
+		t.Fatal("PUT /v2/account-key has no x-body-limit-bytes")
 	}
 	tokensLimit, ok := bodyLimit(t, doc.Paths.Value("/v2/tokens").Post)
 	if !ok {
 		t.Fatal("POST /v2/tokens has no x-body-limit-bytes")
 	}
 
-	m := newMember(t, s)
-	wrapped := sealedBytes(1024, 'k')
-	wantStatus(t, "a valid key padded to the limit", call(t, s, "PUT", "/v2/key", m.access, padTo(t, api.Key{Data: wrapped}, keyLimit)), http.StatusNoContent)
-	if got := readKey(t, s, m); string(got) != string(wrapped) {
-		t.Errorf("read a key of %d bytes, want the 1024 stored", len(got))
+	m := newSignedIn(t, s)
+	key := firstAccountKey(sealedBytes(32, 'p'), 'a')
+	key.Wraps[1].Data = sealedBytes(1024, 'k')
+	wantStatus(t, "a valid account key padded to the limit", putAccountKey(t, s, m, padTo(t, key, keyLimit)), http.StatusNoContent)
+	if got := readAccountKey(t, s, m).Wraps; len(got) != 2 || len(got[1].Data) != 1024 {
+		t.Errorf("read wraps %+v, want the recovery wrap of 1024 bytes stored", got)
 	}
 	wantProblem(t, "a token request without its refresh_token padded to the limit",
 		call(t, s, "POST", "/v2/tokens", "", padTo(t, map[string]any{"grant_type": "refresh_token"}, tokensLimit)), http.StatusBadRequest)
@@ -123,14 +123,7 @@ func TestBearerOperationsRefuseAMissingGarbageExpiredOrRefreshToken(t *testing.T
 		t.Fatal(err)
 	}
 	m := newMember(t, s)
-	bodies := map[string]any{
-		"pushOps":           map[string]any{"ops": []opIn{{uuid.NewString(), []byte("x")}}},
-		"putKey":            api.Key{Data: []byte("k")},
-		"putSnapshot":       api.Snapshot{Seq: 1, Data: []byte("s")},
-		"createPairing":     map[string]any{"id": uuid.NewString(), "commitment": sha256Of("c")},
-		"putPairingMessage": map[string]any{"old_public": []byte("o")},
-		"createShare":       map[string]any{"id": uuid.NewString(), "data": []byte("x")},
-	}
+	bodies := validBodies()
 	tokens := map[string]string{
 		"no token":             "",
 		"garbage token":        "garbage",
@@ -146,7 +139,7 @@ func TestBearerOperationsRefuseAMissingGarbageExpiredOrRefreshToken(t *testing.T
 			var body any
 			if op.RequestBody != nil {
 				var ok bool
-				if body, ok = bodies[strings.ToLower(op.OperationID[:1])+op.OperationID[1:]]; !ok {
+				if body, ok = bodies[operationName(op)]; !ok {
 					t.Fatalf("no valid body for %s", op.OperationID)
 				}
 			}
@@ -162,11 +155,10 @@ func TestBearerOperationsRefuseAMissingGarbageExpiredOrRefreshToken(t *testing.T
 	if got := listOps(t, s, m, "").Ops; len(got) != 0 {
 		t.Errorf("refused pushes stored %d ops", len(got))
 	}
-	wantProblem(t, "the key after refused stores", call(t, s, "GET", "/v2/key", m.access, nil), http.StatusNotFound)
-	wantProblem(t, "the snapshot after refused stores", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusNotFound)
-	if got := listPairingIDs(t, s, m); len(got) != 0 {
-		t.Errorf("refused requests opened pairings %v", got)
+	if got := readAccountKey(t, s, m); got.Generation != 1 || !bytes.Equal(got.Wraps[0].Data, wrapPair('a')[0].Data) {
+		t.Errorf("after refused requests the account key is %+v, want generation 1 as newMember stored it", got)
 	}
+	wantProblem(t, "the snapshot after refused stores", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusNotFound)
 }
 
 func TestEveryTimeIsAnRFC3339StringInUTC(t *testing.T) {
@@ -203,9 +195,6 @@ func TestEveryTimeIsAnRFC3339StringInUTC(t *testing.T) {
 	check("listed op", first("list ops", listed, "ops"), "received_at")
 	check("devices", first("list devices", must(t, "list devices", call(t, s, "GET", "/v2/devices", m.access, nil), http.StatusOK), "devices"), "created_at")
 	id := uuid.NewString()
-	check("open pairing", must(t, "open pairing", openPairing(t, s, m, id, sha256Of(id)), http.StatusCreated), "expires_at")
-	check("read pairing", must(t, "read pairing", call(t, s, "GET", "/v2/pairings/"+id, m.access, nil), http.StatusOK), "expires_at")
-	check("listed pairing", first("list pairings", must(t, "list pairings", call(t, s, "GET", "/v2/pairings", m.access, nil), http.StatusOK), "pairings"), "expires_at")
 	check("create share", must(t, "create share", createShare(t, s, m, id, []byte("x")), http.StatusCreated), "expires_at")
 	check("read share", must(t, "read share", call(t, s, "GET", "/v2/shares/"+id, "", nil), http.StatusOK), "expires_at")
 }

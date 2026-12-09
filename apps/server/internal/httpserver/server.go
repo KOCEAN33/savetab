@@ -124,7 +124,7 @@ func Status(err error) int {
 		return http.StatusBadRequest
 	case errs.Unauthenticated:
 		return http.StatusUnauthorized
-	case errs.Forbidden:
+	case errs.Forbidden, errs.KeyGeneration, errs.KeyProof:
 		return http.StatusForbidden
 	case errs.NotFound:
 		return http.StatusNotFound

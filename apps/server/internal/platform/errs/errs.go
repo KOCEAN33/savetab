@@ -21,6 +21,11 @@ const (
 	RateLimited
 	Cancelled
 	Unavailable
+	// KeyGeneration is a signed-in device that has not proved the user's current account key
+	// generation calling an operation that needs it. The device proves the key again.
+	KeyGeneration
+	// KeyProof is a key proof that is not the one the user stores for its current generation.
+	KeyProof
 )
 
 // Error is an error with a kind. A layer that gives an error a new meaning wraps it in a new

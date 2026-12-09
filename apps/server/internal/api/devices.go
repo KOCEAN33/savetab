@@ -20,7 +20,7 @@ func (h *Handlers) ListDevices(ctx context.Context, req ListDevicesRequestObject
 }
 
 func (h *Handlers) DeleteDevice(ctx context.Context, req DeleteDeviceRequestObject) (DeleteDeviceResponseObject, error) {
-	if err := h.bus.RevokeDevice(ctx, callerOf(ctx).UserID, req.DeviceId); err != nil {
+	if err := h.bus.RevokeDevice(ctx, callerOf(ctx), req.DeviceId); err != nil {
 		return nil, err
 	}
 	return DeleteDevice204Response{}, nil

@@ -227,6 +227,12 @@ func must(t *testing.T, what string, r reply, status int) reply {
 // wantProblem checks r is the problem of status and returns it.
 func wantProblem(t *testing.T, what string, r reply, status int) api.Problem {
 	t.Helper()
+	return wantProblemOf(t, what, r, status, problemKinds[status])
+}
+
+// wantProblemOf checks r is the problem of status whose type is /problems/<kind>, and returns it.
+func wantProblemOf(t *testing.T, what string, r reply, status int, kind string) api.Problem {
+	t.Helper()
 	var p api.Problem
 	if r.status != status {
 		t.Errorf("%s: %s, want status %d", what, r, status)
@@ -239,7 +245,7 @@ func wantProblem(t *testing.T, what string, r reply, status int) api.Problem {
 		t.Errorf("%s: %s, not a problem: %v", what, r, err)
 		return p
 	}
-	if wantType := "/problems/" + problemKinds[status]; int(p.Status) != status || p.Type != wantType || p.TraceId == "" {
+	if wantType := "/problems/" + kind; int(p.Status) != status || p.Type != wantType || p.TraceId == "" {
 		t.Errorf("%s: problem %s, want status %d, type %s, and a trace_id", what, r.body, status, wantType)
 	}
 	return p
@@ -256,11 +262,7 @@ func readJSON[T any](t *testing.T, r reply) T {
 
 func secret(t *testing.T) string {
 	t.Helper()
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		t.Fatal(err)
-	}
-	return base64.RawURLEncoding.EncodeToString(b)
+	return base64.RawURLEncoding.EncodeToString(randomBytes(t, 32))
 }
 
 func challengeOf(verifier string) string {
@@ -338,9 +340,11 @@ func createTokens(t *testing.T, s *server, body any) reply {
 	return call(t, s, "POST", "/v2/tokens", "", body)
 }
 
-// member is one signed-in device of a user.
+// member is one signed-in device of a user. proof is the key proof of the account key
+// generation 1 that newMember stores, nil for a user that has no key.
 type member struct {
 	subject, user, device, access, refresh string
+	proof                                  []byte
 }
 
 func signIn(t *testing.T, s *server, subject, deviceName string) member {
@@ -350,16 +354,73 @@ func signIn(t *testing.T, s *server, subject, deviceName string) member {
 	return member{subject: subject, user: got.UserId.String(), device: got.DeviceId.String(), access: got.AccessToken, refresh: got.RefreshToken}
 }
 
-// newMember signs a new user in through a subject the issuer has not seen.
-func newMember(t *testing.T, s *server) member {
+// newSignedIn signs a new user in through a subject the issuer has not seen. The user has no
+// account key, so the device is not keyed.
+func newSignedIn(t *testing.T, s *server) member {
 	t.Helper()
 	return signIn(t, s, "v2-"+secret(t), "first device")
 }
 
-// another signs the same user in on another device.
+// newMember signs a new user in and stores its first account key, which makes the device keyed.
+func newMember(t *testing.T, s *server) member {
+	t.Helper()
+	m := newSignedIn(t, s)
+	m.proof = randomBytes(t, 32)
+	must(t, "store the first account key", putAccountKey(t, s, m, firstAccountKey(m.proof, 'a')), http.StatusNoContent)
+	return m
+}
+
+// anotherSignedIn signs the same user in on another device, which has proved no key.
+func (m member) anotherSignedIn(t *testing.T, s *server, deviceName string) member {
+	t.Helper()
+	d := signIn(t, s, m.subject, deviceName)
+	d.proof = m.proof
+	return d
+}
+
+// another signs the same user in on another device and proves the account key generation 1
+// with it, which makes the device keyed.
 func (m member) another(t *testing.T, s *server, deviceName string) member {
 	t.Helper()
-	return signIn(t, s, m.subject, deviceName)
+	d := m.anotherSignedIn(t, s, deviceName)
+	must(t, "prove the account key", proveKey(t, s, d, 1, d.proof), http.StatusNoContent)
+	return d
+}
+
+func randomBytes(t *testing.T, n int) []byte {
+	t.Helper()
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// wrapPair stands in for the two wraps of an account key, each sealedBytes of fill.
+func wrapPair(fill byte) api.WrapPair {
+	return api.WrapPair{
+		{Kind: api.Passphrase, Kdf: &api.KDF{Alg: api.Argon2id, T: 3, M: 65536, P: 4, Salt: sealedBytes(16, fill)}, Data: sealedBytes(65, fill)},
+		{Kind: api.Recovery, Data: sealedBytes(65, fill+1)},
+	}
+}
+
+func firstAccountKey(proof []byte, fill byte) api.PutAccountKeyRequest {
+	return api.PutAccountKeyRequest{Generation: 1, Wraps: wrapPair(fill), Proof: proof}
+}
+
+func putAccountKey(t *testing.T, s *server, m member, body any) reply {
+	t.Helper()
+	return call(t, s, "PUT", "/v2/account-key", m.access, body)
+}
+
+func proveKey(t *testing.T, s *server, m member, generation int32, proof []byte) reply {
+	t.Helper()
+	return call(t, s, "POST", "/v2/devices/current/key-proof", m.access, api.KeyProof{Generation: generation, Proof: proof})
+}
+
+func readAccountKey(t *testing.T, s *server, m member) api.AccountKey {
+	t.Helper()
+	return readJSON[api.AccountKey](t, must(t, "read the account key", call(t, s, "GET", "/v2/account-key", m.access, nil), http.StatusOK))
 }
 
 // execSQL writes a state no endpoint makes, such as an expired row.

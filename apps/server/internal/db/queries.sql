@@ -49,13 +49,42 @@ LIMIT @max_rows::int;
 UPDATE devices SET revoked_at = now()
 WHERE id = @device_id::uuid AND user_id = @user_id::uuid AND revoked_at IS NULL;
 
--- name: InsertKey :execrows
--- Stores the user's wrapped data key unless the user has one.
-INSERT INTO key_wraps (user_id, wrapped_key) VALUES (@user_id::uuid, @wrapped_key::bytea)
-ON CONFLICT (user_id) DO NOTHING;
+-- name: LockAccountKey :one
+-- The user's next seq and account key generation. It locks the user's row until the
+-- transaction ends, the same lock a push takes.
+SELECT next_seq, key_generation FROM users WHERE id = @user_id::uuid FOR UPDATE;
 
--- name: Key :one
-SELECT wrapped_key FROM key_wraps WHERE user_id = @user_id::uuid;
+-- name: SetAccountKey :exec
+UPDATE users SET key_generation = @generation::int, key_proof_hash = @proof_hash::bytea
+WHERE id = @user_id::uuid;
+
+-- name: UpsertWrap :exec
+-- Stores the user's wrap of a kind, replacing the one the user has.
+INSERT INTO key_wraps (user_id, kind, kdf, wrapped_key)
+VALUES (@user_id::uuid, @kind::text, sqlc.narg(kdf)::jsonb, @wrapped_key::bytea)
+ON CONFLICT (user_id, kind) DO UPDATE SET kdf = excluded.kdf, wrapped_key = excluded.wrapped_key, created_at = now();
+
+-- name: AccountKeyWraps :many
+-- The user's account key generation with each of its wraps, none before the first key.
+SELECT u.key_generation::int AS generation, w.kind, w.kdf, w.wrapped_key
+FROM users AS u
+INNER JOIN key_wraps AS w ON u.id = w.user_id
+WHERE u.id = @user_id::uuid AND u.key_generation IS NOT NULL
+ORDER BY w.kind;
+
+-- name: SetDeviceGeneration :exec
+UPDATE devices SET key_generation = @generation::int WHERE id = @device_id::uuid;
+
+-- name: ProveDeviceKey :execrows
+-- Marks the device keyed at the generation when the proof hash is the one the user stores for
+-- that generation, the user's current one.
+UPDATE devices AS d SET key_generation = @generation::int
+WHERE
+  d.id = @device_id::uuid
+  AND EXISTS (
+    SELECT 1 FROM users AS u
+    WHERE u.id = d.user_id AND u.key_generation = @generation::int AND u.key_proof_hash = @proof_hash::bytea
+  );
 
 -- name: UpsertSnapshot :execrows
 -- Replaces the user's snapshot with one of a higher seq.
@@ -66,6 +95,9 @@ WHERE snapshots.seq < excluded.seq;
 -- name: DeleteOpsThrough :exec
 -- Deletes the user's ops at or below the seq.
 DELETE FROM ops WHERE user_id = @user_id::uuid AND seq <= @seq::bigint;
+
+-- name: DeleteSnapshot :exec
+DELETE FROM snapshots WHERE user_id = @user_id::uuid;
 
 -- name: Snapshot :one
 SELECT seq, ciphertext FROM snapshots WHERE user_id = @user_id::uuid;
@@ -125,10 +157,12 @@ VALUES
 (@refresh_hash::bytea, @device_id::uuid, 'refresh', now() + make_interval(secs => @refresh_ttl_seconds::float8));
 
 -- name: AccessSession :one
--- The device and user of an access token's session, unless it expired or the device is revoked.
-SELECT d.id AS device_id, d.user_id
+-- The device and user of an access token's session, with the account key generation each
+-- holds, unless the session expired or the device is revoked.
+SELECT d.id AS device_id, d.user_id, d.key_generation AS device_generation, u.key_generation AS user_generation
 FROM sessions AS s
 INNER JOIN devices AS d ON s.device_id = d.id
+INNER JOIN users AS u ON d.user_id = u.id
 WHERE s.token_hash = @token_hash::bytea AND s.kind = 'access' AND s.expires_at > now() AND d.revoked_at IS NULL;
 
 -- name: TakeRefreshSession :one
@@ -138,61 +172,6 @@ WHERE
   s.token_hash = @token_hash::bytea AND s.kind = 'refresh' AND s.expires_at > now()
   AND EXISTS (SELECT 1 FROM devices AS d WHERE d.id = s.device_id AND d.revoked_at IS NULL)
 RETURNING s.device_id, (SELECT d.user_id FROM devices AS d WHERE d.id = s.device_id)::uuid AS user_id;
-
--- name: CreatePairing :one
--- Opens a pairing for the device, which is the new one. It replaces a pairing the device still
--- has open and clears the user's expired ones. A pairing that holds the id stays, so the insert
--- is a unique violation.
-WITH gone AS (
-  DELETE FROM pairings
-  WHERE
-    user_id = @user_id::uuid AND id <> @id::uuid
-    AND (expires_at <= now() OR new_device_id = @new_device_id::uuid)
-)
-
-INSERT INTO pairings (id, user_id, new_device_id, commitment, expires_at)
-VALUES (
-  @id::uuid, @user_id::uuid, @new_device_id::uuid, @commitment::bytea,
-  now() + make_interval(secs => @ttl_seconds::float8)
-)
-RETURNING
-  id, new_device_id,
-  (SELECT d.name FROM devices AS d WHERE d.id = @new_device_id::uuid)::text AS new_device_name,
-  commitment, old_public, new_public, wrapped_key, expires_at;
-
--- name: Pairings :many
--- One page of the user's pairings that have not expired, oldest first, after the given position.
-SELECT
-  p.id, p.new_device_id, d.name AS new_device_name,
-  p.commitment, p.old_public, p.new_public, p.wrapped_key, p.expires_at
-FROM pairings AS p
-INNER JOIN devices AS d ON p.new_device_id = d.id
-WHERE
-  p.user_id = @user_id::uuid AND p.expires_at > now()
-  AND (p.expires_at, p.id) > (@after_expires_at::timestamptz, @after_id::uuid)
-ORDER BY p.expires_at, p.id
-LIMIT @max_rows::int;
-
--- name: Pairing :one
--- One of the user's pairings, unless it expired.
-SELECT
-  p.id, p.new_device_id, d.name AS new_device_name,
-  p.commitment, p.old_public, p.new_public, p.wrapped_key, p.expires_at
-FROM pairings AS p
-INNER JOIN devices AS d ON p.new_device_id = d.id
-WHERE p.id = @id::uuid AND p.user_id = @user_id::uuid AND p.expires_at > now();
-
--- name: LockPairing :one
--- Which messages one of the user's unexpired pairings holds. It locks the row until the
--- transaction ends.
-SELECT
-  new_device_id,
-  (old_public IS NOT NULL)::bool AS has_old,
-  (new_public IS NOT NULL)::bool AS has_new,
-  (wrapped_key IS NOT NULL)::bool AS has_key
-FROM pairings
-WHERE id = @id::uuid AND user_id = @user_id::uuid AND expires_at > now()
-FOR UPDATE;
 
 -- name: InsertShare :one
 -- Stores a share of the user's. It also clears every user's expired shares, so none outlives

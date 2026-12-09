@@ -35,10 +35,16 @@ func (b *Bus) Devices(ctx context.Context, userID uuid.UUID, after Cursor, limit
 	return devices, nil, nil
 }
 
-// RevokeDevice revokes one of the user's devices, which ends its sessions. A device of another
-// user and one already revoked give a NotFound error.
-func (b *Bus) RevokeDevice(ctx context.Context, userID, deviceID uuid.UUID) error {
-	revoked, err := b.store.Queries().RevokeDevice(ctx, db.RevokeDeviceParams{UserID: userID, DeviceID: deviceID})
+// RevokeDevice revokes one of the user's devices, which ends its sessions. A device may revoke
+// itself, and only a keyed caller another device, else a KeyGeneration error. A device of
+// another user and one already revoked give a NotFound error.
+func (b *Bus) RevokeDevice(ctx context.Context, c Caller, deviceID uuid.UUID) error {
+	if deviceID != c.DeviceID {
+		if err := c.RequireKeyed("revoke device"); err != nil {
+			return err
+		}
+	}
+	revoked, err := b.store.Queries().RevokeDevice(ctx, db.RevokeDeviceParams{UserID: c.UserID, DeviceID: deviceID})
 	if err != nil {
 		return err
 	}

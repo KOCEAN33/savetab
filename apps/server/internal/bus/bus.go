@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/KOCEAN33/savetab/apps/server/internal/db"
+	"github.com/KOCEAN33/savetab/apps/server/internal/platform/errs"
 	"github.com/google/uuid"
 )
 
@@ -25,8 +26,24 @@ type Cursor struct {
 	ID   uuid.UUID
 }
 
-// Caller is the device and user an access token stands for.
+// Caller is the device and user an access token stands for, with the account key generation
+// each holds. A nil generation is none: a device that has proved no key, a user with no key.
 type Caller struct {
-	DeviceID uuid.UUID
-	UserID   uuid.UUID
+	DeviceID         uuid.UUID
+	UserID           uuid.UUID
+	DeviceGeneration *int32
+	UserGeneration   *int32
+}
+
+// Keyed reports whether the device has proved the user's current account key generation.
+func (c Caller) Keyed() bool {
+	return c.DeviceGeneration != nil && c.UserGeneration != nil && *c.DeviceGeneration == *c.UserGeneration
+}
+
+// RequireKeyed gives a KeyGeneration error unless the caller is keyed.
+func (c Caller) RequireKeyed(op string) error {
+	if c.Keyed() {
+		return nil
+	}
+	return errs.New(errs.KeyGeneration, op, "the device has not proved the user's current account key")
 }

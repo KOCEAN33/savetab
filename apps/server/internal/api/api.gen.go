@@ -24,6 +24,21 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for KDFAlg.
+const (
+	Argon2id KDFAlg = "argon2id"
+)
+
+// Valid indicates whether the value is a known member of the KDFAlg enum.
+func (e KDFAlg) Valid() bool {
+	switch e {
+	case Argon2id:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenRequestGrantType.
 const (
 	AuthorizationCode TokenRequestGrantType = "authorization_code"
@@ -42,11 +57,30 @@ func (e TokenRequestGrantType) Valid() bool {
 	}
 }
 
-// CreatePairingRequest defines model for CreatePairingRequest.
-type CreatePairingRequest struct {
-	// Commitment A SHA-256: 32 bytes.
-	Commitment []byte             `json:"commitment"`
-	Id         openapi_types.UUID `json:"id"`
+// Defines values for WrapKind.
+const (
+	Passphrase WrapKind = "passphrase"
+	Recovery   WrapKind = "recovery"
+)
+
+// Valid indicates whether the value is a known member of the WrapKind enum.
+func (e WrapKind) Valid() bool {
+	switch e {
+	case Passphrase:
+		return true
+	case Recovery:
+		return true
+	default:
+		return false
+	}
+}
+
+// AccountKey defines model for AccountKey.
+type AccountKey struct {
+	Generation int32 `json:"generation"`
+
+	// Wraps One passphrase wrap and one recovery wrap.
+	Wraps WrapPair `json:"wraps"`
 }
 
 // CreateShareRequest defines model for CreateShareRequest.
@@ -73,10 +107,26 @@ type DeviceList struct {
 	NextPageToken *string `json:"next_page_token,omitempty"`
 }
 
-// Key defines model for Key.
-type Key struct {
-	// Data At most 1024 bytes.
-	Data []byte `json:"data"`
+// KDF The Argon2id parameters that derive the passphrase wrap's key from the passphrase.
+type KDF struct {
+	Alg KDFAlg `json:"alg"`
+	M   int32  `json:"m"`
+	P   int32  `json:"p"`
+
+	// Salt 16 bytes.
+	Salt []byte `json:"salt"`
+	T    int32  `json:"t"`
+}
+
+// KDFAlg defines model for KDF.Alg.
+type KDFAlg string
+
+// KeyProof defines model for KeyProof.
+type KeyProof struct {
+	Generation int32 `json:"generation"`
+
+	// Proof The key proof of the generation: 32 bytes.
+	Proof []byte `json:"proof"`
 }
 
 // Op defines model for Op.
@@ -94,32 +144,6 @@ type OpList struct {
 	More       bool      `json:"more"`
 	Ops        []Op      `json:"ops"`
 	ServerTime time.Time `json:"server_time"`
-}
-
-// Pairing defines model for Pairing.
-type Pairing struct {
-	Commitment    []byte             `json:"commitment"`
-	ExpiresAt     time.Time          `json:"expires_at"`
-	Id            openapi_types.UUID `json:"id"`
-	NewDeviceId   openapi_types.UUID `json:"new_device_id"`
-	NewDeviceName string             `json:"new_device_name"`
-	NewPublic     *[]byte            `json:"new_public,omitempty"`
-	OldPublic     *[]byte            `json:"old_public,omitempty"`
-	WrappedKey    *[]byte            `json:"wrapped_key,omitempty"`
-}
-
-// PairingList defines model for PairingList.
-type PairingList struct {
-	// NextPageToken Absent on the last page.
-	NextPageToken *string   `json:"next_page_token,omitempty"`
-	Pairings      []Pairing `json:"pairings"`
-}
-
-// PairingMessage Exactly one of the three messages, at most 1024 bytes.
-type PairingMessage struct {
-	NewPublic  *[]byte `json:"new_public,omitempty"`
-	OldPublic  *[]byte `json:"old_public,omitempty"`
-	WrappedKey *[]byte `json:"wrapped_key,omitempty"`
 }
 
 // Problem defines model for Problem.
@@ -151,6 +175,41 @@ type PushOpsRequest struct {
 // PushOpsResponse defines model for PushOpsResponse.
 type PushOpsResponse struct {
 	ServerTime time.Time `json:"server_time"`
+}
+
+// PutAccountKeyRequest defines model for PutAccountKeyRequest.
+type PutAccountKeyRequest struct {
+	Generation int32 `json:"generation"`
+
+	// Proof The key proof of the generation: 32 bytes.
+	Proof []byte `json:"proof"`
+
+	// Wraps One passphrase wrap and one recovery wrap.
+	Wraps WrapPair `json:"wraps"`
+}
+
+// PutWrapRequest defines model for PutWrapRequest.
+type PutWrapRequest struct {
+	// Data At most 1024 bytes.
+	Data       []byte `json:"data"`
+	Generation int32  `json:"generation"`
+
+	// Kdf The Argon2id parameters that derive the passphrase wrap's key from the passphrase.
+	Kdf *KDF `json:"kdf,omitempty"`
+}
+
+// ResetAccountKeyRequest defines model for ResetAccountKeyRequest.
+type ResetAccountKeyRequest struct {
+	Generation int32 `json:"generation"`
+
+	// Proof The key proof of the generation: 32 bytes.
+	Proof    []byte `json:"proof"`
+	Snapshot struct {
+		Data []byte `json:"data"`
+	} `json:"snapshot"`
+
+	// Wraps One passphrase wrap and one recovery wrap.
+	Wraps WrapPair `json:"wraps"`
 }
 
 // Share defines model for Share.
@@ -196,6 +255,22 @@ type Tokens struct {
 	UserId       openapi_types.UUID `json:"user_id"`
 }
 
+// Wrap The account key sealed under one key-encryption key. `kdf` is on the passphrase wrap only.
+type Wrap struct {
+	// Data At most 1024 bytes.
+	Data []byte `json:"data"`
+
+	// Kdf The Argon2id parameters that derive the passphrase wrap's key from the passphrase.
+	Kdf  *KDF     `json:"kdf,omitempty"`
+	Kind WrapKind `json:"kind"`
+}
+
+// WrapKind defines model for WrapKind.
+type WrapKind string
+
+// WrapPair One passphrase wrap and one recovery wrap.
+type WrapPair = []Wrap
+
 // PageSize defines model for PageSize.
 type PageSize = int32
 
@@ -238,26 +313,20 @@ type ListOpsParams struct {
 	PageSize *int32 `form:"page_size,omitempty" json:"page_size,omitempty"`
 }
 
-// ListPairingsParams defines parameters for ListPairings.
-type ListPairingsParams struct {
-	// PageSize Zero or absent uses the default. A value above the maximum is lowered to it.
-	PageSize *PageSize `form:"page_size,omitempty" json:"page_size,omitempty"`
+// PutAccountKeyJSONRequestBody defines body for PutAccountKey for application/json ContentType.
+type PutAccountKeyJSONRequestBody = PutAccountKeyRequest
 
-	// PageToken The next_page_token of the page before, with the same caller.
-	PageToken *PageToken `form:"page_token,omitempty" json:"page_token,omitempty"`
-}
+// ResetAccountKeyJSONRequestBody defines body for ResetAccountKey for application/json ContentType.
+type ResetAccountKeyJSONRequestBody = ResetAccountKeyRequest
 
-// PutKeyJSONRequestBody defines body for PutKey for application/json ContentType.
-type PutKeyJSONRequestBody = Key
+// PutAccountKeyWrapJSONRequestBody defines body for PutAccountKeyWrap for application/json ContentType.
+type PutAccountKeyWrapJSONRequestBody = PutWrapRequest
+
+// ProveDeviceKeyJSONRequestBody defines body for ProveDeviceKey for application/json ContentType.
+type ProveDeviceKeyJSONRequestBody = KeyProof
 
 // PushOpsJSONRequestBody defines body for PushOps for application/json ContentType.
 type PushOpsJSONRequestBody = PushOpsRequest
-
-// CreatePairingJSONRequestBody defines body for CreatePairing for application/json ContentType.
-type CreatePairingJSONRequestBody = CreatePairingRequest
-
-// PutPairingMessageJSONRequestBody defines body for PutPairingMessage for application/json ContentType.
-type PutPairingMessageJSONRequestBody = PairingMessage
 
 // CreateShareJSONRequestBody defines body for CreateShare for application/json ContentType.
 type CreateShareJSONRequestBody = CreateShareRequest
@@ -270,6 +339,18 @@ type CreateTokensJSONRequestBody = TokenRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAccountKey Read the wraps of the caller's account key at its current generation.
+	// (GET /v2/account-key)
+	GetAccountKey(c *gin.Context)
+	// PutAccountKey Store the caller's first account key, and mark the caller keyed at generation 1.
+	// (PUT /v2/account-key)
+	PutAccountKey(c *gin.Context)
+	// ResetAccountKey Replace the account key with the next generation, and the log with one snapshot.
+	// (POST /v2/account-key/reset)
+	ResetAccountKey(c *gin.Context)
+	// PutAccountKeyWrap Replace one wrap of the account key's current generation.
+	// (PUT /v2/account-key/wraps/{kind})
+	PutAccountKeyWrap(c *gin.Context, kind WrapKind)
 	// StartAuthorization Send the browser to the OIDC issuer.
 	// (GET /v2/authorizations)
 	StartAuthorization(c *gin.Context, params StartAuthorizationParams)
@@ -279,33 +360,18 @@ type ServerInterface interface {
 	// ListDevices List the caller's devices, oldest first.
 	// (GET /v2/devices)
 	ListDevices(c *gin.Context, params ListDevicesParams)
+	// ProveDeviceKey Mark the calling device keyed at a generation by proving it holds that account key.
+	// (POST /v2/devices/current/key-proof)
+	ProveDeviceKey(c *gin.Context)
 	// DeleteDevice Revoke one of the caller's devices and its tokens.
 	// (DELETE /v2/devices/{device_id})
 	DeleteDevice(c *gin.Context, deviceId openapi_types.UUID)
-	// GetKey Read the caller's wrapped data key.
-	// (GET /v2/key)
-	GetKey(c *gin.Context)
-	// PutKey Store the caller's wrapped data key, once.
-	// (PUT /v2/key)
-	PutKey(c *gin.Context)
 	// ListOps Read the caller's log after a seq, oldest first.
 	// (GET /v2/ops)
 	ListOps(c *gin.Context, params ListOpsParams)
 	// PushOps Append ops to the caller's log.
 	// (POST /v2/ops)
 	PushOps(c *gin.Context)
-	// ListPairings List the caller's pairings that have not expired, oldest first.
-	// (GET /v2/pairings)
-	ListPairings(c *gin.Context, params ListPairingsParams)
-	// CreatePairing Open a pairing for the calling device, the new one.
-	// (POST /v2/pairings)
-	CreatePairing(c *gin.Context)
-	// GetPairing Read one of the caller's pairings.
-	// (GET /v2/pairings/{pairing_id})
-	GetPairing(c *gin.Context, pairingId openapi_types.UUID)
-	// PutPairingMessage Store one message of the exchange.
-	// (PUT /v2/pairings/{pairing_id})
-	PutPairingMessage(c *gin.Context, pairingId openapi_types.UUID)
 	// CreateShare Store a sealed group for its share URL.
 	// (POST /v2/shares)
 	CreateShare(c *gin.Context)
@@ -337,6 +403,70 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(c *gin.Context)
+
+// GetAccountKey operation middleware
+func (siw *ServerInterfaceWrapper) GetAccountKey(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.GetAccountKey(c)
+}
+
+// PutAccountKey operation middleware
+func (siw *ServerInterfaceWrapper) PutAccountKey(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PutAccountKey(c)
+}
+
+// ResetAccountKey operation middleware
+func (siw *ServerInterfaceWrapper) ResetAccountKey(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ResetAccountKey(c)
+}
+
+// PutAccountKeyWrap operation middleware
+func (siw *ServerInterfaceWrapper) PutAccountKeyWrap(c *gin.Context) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind WrapKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", c.Param("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter kind: %w", err), http.StatusBadRequest)
+		return
+	}
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.PutAccountKeyWrap(c, kind)
+}
 
 // StartAuthorization operation middleware
 func (siw *ServerInterfaceWrapper) StartAuthorization(c *gin.Context) {
@@ -459,6 +589,19 @@ func (siw *ServerInterfaceWrapper) ListDevices(c *gin.Context) {
 	siw.Handler.ListDevices(c, params)
 }
 
+// ProveDeviceKey operation middleware
+func (siw *ServerInterfaceWrapper) ProveDeviceKey(c *gin.Context) {
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		middleware(c)
+		if c.IsAborted() {
+			return
+		}
+	}
+
+	siw.Handler.ProveDeviceKey(c)
+}
+
 // DeleteDevice operation middleware
 func (siw *ServerInterfaceWrapper) DeleteDevice(c *gin.Context) {
 
@@ -482,32 +625,6 @@ func (siw *ServerInterfaceWrapper) DeleteDevice(c *gin.Context) {
 	}
 
 	siw.Handler.DeleteDevice(c, deviceId)
-}
-
-// GetKey operation middleware
-func (siw *ServerInterfaceWrapper) GetKey(c *gin.Context) {
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.GetKey(c)
-}
-
-// PutKey operation middleware
-func (siw *ServerInterfaceWrapper) PutKey(c *gin.Context) {
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.PutKey(c)
 }
 
 // ListOps operation middleware
@@ -556,104 +673,6 @@ func (siw *ServerInterfaceWrapper) PushOps(c *gin.Context) {
 	}
 
 	siw.Handler.PushOps(c)
-}
-
-// ListPairings operation middleware
-func (siw *ServerInterfaceWrapper) ListPairings(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListPairingsParams
-
-	// ------------- Optional query parameter "page_size" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", c.Request.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter page_size: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	// ------------- Optional query parameter "page_token" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_token", c.Request.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter page_token: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.ListPairings(c, params)
-}
-
-// CreatePairing operation middleware
-func (siw *ServerInterfaceWrapper) CreatePairing(c *gin.Context) {
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.CreatePairing(c)
-}
-
-// GetPairing operation middleware
-func (siw *ServerInterfaceWrapper) GetPairing(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "pairing_id" -------------
-	var pairingId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pairing_id", c.Param("pairing_id"), &pairingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pairing_id: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.GetPairing(c, pairingId)
-}
-
-// PutPairingMessage operation middleware
-func (siw *ServerInterfaceWrapper) PutPairingMessage(c *gin.Context) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "pairing_id" -------------
-	var pairingId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "pairing_id", c.Param("pairing_id"), &pairingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandler(c, fmt.Errorf("Invalid format for parameter pairing_id: %w", err), http.StatusBadRequest)
-		return
-	}
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		middleware(c)
-		if c.IsAborted() {
-			return
-		}
-	}
-
-	siw.Handler.PutPairingMessage(c, pairingId)
 }
 
 // CreateShare operation middleware
@@ -815,15 +834,14 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 	router.POST(options.BaseURL+"/v2/tokens", wrapper.CreateTokens)
 	router.GET(options.BaseURL+"/v2/ops", wrapper.ListOps)
 	router.POST(options.BaseURL+"/v2/ops", wrapper.PushOps)
-	router.GET(options.BaseURL+"/v2/key", wrapper.GetKey)
-	router.PUT(options.BaseURL+"/v2/key", wrapper.PutKey)
+	router.GET(options.BaseURL+"/v2/account-key", wrapper.GetAccountKey)
+	router.PUT(options.BaseURL+"/v2/account-key", wrapper.PutAccountKey)
+	router.PUT(options.BaseURL+"/v2/account-key/wraps/:kind", wrapper.PutAccountKeyWrap)
+	router.POST(options.BaseURL+"/v2/account-key/reset", wrapper.ResetAccountKey)
 	router.GET(options.BaseURL+"/v2/snapshot", wrapper.GetSnapshot)
 	router.PUT(options.BaseURL+"/v2/snapshot", wrapper.PutSnapshot)
-	router.GET(options.BaseURL+"/v2/pairings", wrapper.ListPairings)
-	router.POST(options.BaseURL+"/v2/pairings", wrapper.CreatePairing)
-	router.GET(options.BaseURL+"/v2/pairings/:pairing_id", wrapper.GetPairing)
-	router.PUT(options.BaseURL+"/v2/pairings/:pairing_id", wrapper.PutPairingMessage)
 	router.GET(options.BaseURL+"/v2/devices", wrapper.ListDevices)
+	router.POST(options.BaseURL+"/v2/devices/current/key-proof", wrapper.ProveDeviceKey)
 	router.DELETE(options.BaseURL+"/v2/devices/:device_id", wrapper.DeleteDevice)
 	router.POST(options.BaseURL+"/v2/shares", wrapper.CreateShare)
 	router.DELETE(options.BaseURL+"/v2/shares/:share_id", wrapper.DeleteShare)
@@ -832,6 +850,266 @@ func RegisterHandlersWithOptions(router gin.IRouter, si ServerInterface, options
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetAccountKeyRequestObject struct {
+}
+
+type GetAccountKeyResponseObject interface {
+	VisitGetAccountKeyResponse(w http.ResponseWriter) error
+}
+
+type GetAccountKey200JSONResponse AccountKey
+
+func (response GetAccountKey200JSONResponse) VisitGetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountKey401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAccountKey401ApplicationProblemPlusJSONResponse) VisitGetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAccountKey404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAccountKey404ApplicationProblemPlusJSONResponse) VisitGetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKeyRequestObject struct {
+	Body *PutAccountKeyJSONRequestBody
+}
+
+type PutAccountKeyResponseObject interface {
+	VisitPutAccountKeyResponse(w http.ResponseWriter) error
+}
+
+type PutAccountKey204Response struct {
+}
+
+func (response PutAccountKey204Response) VisitPutAccountKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAccountKey400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutAccountKey400ApplicationProblemPlusJSONResponse) VisitPutAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKey401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAccountKey401ApplicationProblemPlusJSONResponse) VisitPutAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKey409ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAccountKey409ApplicationProblemPlusJSONResponse) VisitPutAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetAccountKeyRequestObject struct {
+	Body *ResetAccountKeyJSONRequestBody
+}
+
+type ResetAccountKeyResponseObject interface {
+	VisitResetAccountKeyResponse(w http.ResponseWriter) error
+}
+
+type ResetAccountKey204Response struct {
+}
+
+func (response ResetAccountKey204Response) VisitResetAccountKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ResetAccountKey400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ResetAccountKey400ApplicationProblemPlusJSONResponse) VisitResetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetAccountKey401ApplicationProblemPlusJSONResponse Problem
+
+func (response ResetAccountKey401ApplicationProblemPlusJSONResponse) VisitResetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetAccountKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response ResetAccountKey403ApplicationProblemPlusJSONResponse) VisitResetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetAccountKey409ApplicationProblemPlusJSONResponse Problem
+
+func (response ResetAccountKey409ApplicationProblemPlusJSONResponse) VisitResetAccountKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKeyWrapRequestObject struct {
+	Kind WrapKind `json:"kind"`
+	Body *PutAccountKeyWrapJSONRequestBody
+}
+
+type PutAccountKeyWrapResponseObject interface {
+	VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error
+}
+
+type PutAccountKeyWrap204Response struct {
+}
+
+func (response PutAccountKeyWrap204Response) VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PutAccountKeyWrap400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutAccountKeyWrap400ApplicationProblemPlusJSONResponse) VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKeyWrap401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAccountKeyWrap401ApplicationProblemPlusJSONResponse) VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKeyWrap403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAccountKeyWrap403ApplicationProblemPlusJSONResponse) VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAccountKeyWrap409ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAccountKeyWrap409ApplicationProblemPlusJSONResponse) VisitPutAccountKeyWrapResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type StartAuthorizationRequestObject struct {
 	Params StartAuthorizationParams
@@ -961,6 +1239,66 @@ func (response ListDevices401ApplicationProblemPlusJSONResponse) VisitListDevice
 	return err
 }
 
+type ProveDeviceKeyRequestObject struct {
+	Body *ProveDeviceKeyJSONRequestBody
+}
+
+type ProveDeviceKeyResponseObject interface {
+	VisitProveDeviceKeyResponse(w http.ResponseWriter) error
+}
+
+type ProveDeviceKey204Response struct {
+}
+
+func (response ProveDeviceKey204Response) VisitProveDeviceKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ProveDeviceKey400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ProveDeviceKey400ApplicationProblemPlusJSONResponse) VisitProveDeviceKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProveDeviceKey401ApplicationProblemPlusJSONResponse Problem
+
+func (response ProveDeviceKey401ApplicationProblemPlusJSONResponse) VisitProveDeviceKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ProveDeviceKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response ProveDeviceKey403ApplicationProblemPlusJSONResponse) VisitProveDeviceKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteDeviceRequestObject struct {
 	DeviceId openapi_types.UUID `json:"device_id"`
 }
@@ -1007,6 +1345,20 @@ func (response DeleteDevice401ApplicationProblemPlusJSONResponse) VisitDeleteDev
 	return err
 }
 
+type DeleteDevice403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteDevice403ApplicationProblemPlusJSONResponse) VisitDeleteDeviceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteDevice404ApplicationProblemPlusJSONResponse Problem
 
 func (response DeleteDevice404ApplicationProblemPlusJSONResponse) VisitDeleteDeviceResponse(w http.ResponseWriter) error {
@@ -1017,117 +1369,6 @@ func (response DeleteDevice404ApplicationProblemPlusJSONResponse) VisitDeleteDev
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetKeyRequestObject struct {
-}
-
-type GetKeyResponseObject interface {
-	VisitGetKeyResponse(w http.ResponseWriter) error
-}
-
-type GetKey200JSONResponse Key
-
-func (response GetKey200JSONResponse) VisitGetKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetKey401ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response GetKey401ApplicationProblemPlusJSONResponse) VisitGetKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetKey404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetKey404ApplicationProblemPlusJSONResponse) VisitGetKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutKeyRequestObject struct {
-	Body *PutKeyJSONRequestBody
-}
-
-type PutKeyResponseObject interface {
-	VisitPutKeyResponse(w http.ResponseWriter) error
-}
-
-type PutKey204Response struct {
-}
-
-func (response PutKey204Response) VisitPutKeyResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutKey400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response PutKey400ApplicationProblemPlusJSONResponse) VisitPutKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutKey401ApplicationProblemPlusJSONResponse Problem
-
-func (response PutKey401ApplicationProblemPlusJSONResponse) VisitPutKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutKey409ApplicationProblemPlusJSONResponse Problem
-
-func (response PutKey409ApplicationProblemPlusJSONResponse) VisitPutKeyResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1180,6 +1421,20 @@ func (response ListOps401ApplicationProblemPlusJSONResponse) VisitListOpsRespons
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOps403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOps403ApplicationProblemPlusJSONResponse) VisitListOpsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1250,240 +1505,9 @@ func (response PushOps401ApplicationProblemPlusJSONResponse) VisitPushOpsRespons
 	return err
 }
 
-type ListPairingsRequestObject struct {
-	Params ListPairingsParams
-}
+type PushOps403ApplicationProblemPlusJSONResponse Problem
 
-type ListPairingsResponseObject interface {
-	VisitListPairingsResponse(w http.ResponseWriter) error
-}
-
-type ListPairings200JSONResponse PairingList
-
-func (response ListPairings200JSONResponse) VisitListPairingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPairings400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response ListPairings400ApplicationProblemPlusJSONResponse) VisitListPairingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type ListPairings401ApplicationProblemPlusJSONResponse Problem
-
-func (response ListPairings401ApplicationProblemPlusJSONResponse) VisitListPairingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePairingRequestObject struct {
-	Body *CreatePairingJSONRequestBody
-}
-
-type CreatePairingResponseObject interface {
-	VisitCreatePairingResponse(w http.ResponseWriter) error
-}
-
-type CreatePairing201JSONResponse Pairing
-
-func (response CreatePairing201JSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(201)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePairing400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response CreatePairing400ApplicationProblemPlusJSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePairing401ApplicationProblemPlusJSONResponse Problem
-
-func (response CreatePairing401ApplicationProblemPlusJSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CreatePairing409ApplicationProblemPlusJSONResponse Problem
-
-func (response CreatePairing409ApplicationProblemPlusJSONResponse) VisitCreatePairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPairingRequestObject struct {
-	PairingId openapi_types.UUID `json:"pairing_id"`
-}
-
-type GetPairingResponseObject interface {
-	VisitGetPairingResponse(w http.ResponseWriter) error
-}
-
-type GetPairing200JSONResponse Pairing
-
-func (response GetPairing200JSONResponse) VisitGetPairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPairing400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response GetPairing400ApplicationProblemPlusJSONResponse) VisitGetPairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPairing401ApplicationProblemPlusJSONResponse Problem
-
-func (response GetPairing401ApplicationProblemPlusJSONResponse) VisitGetPairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type GetPairing404ApplicationProblemPlusJSONResponse Problem
-
-func (response GetPairing404ApplicationProblemPlusJSONResponse) VisitGetPairingResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutPairingMessageRequestObject struct {
-	PairingId openapi_types.UUID `json:"pairing_id"`
-	Body      *PutPairingMessageJSONRequestBody
-}
-
-type PutPairingMessageResponseObject interface {
-	VisitPutPairingMessageResponse(w http.ResponseWriter) error
-}
-
-type PutPairingMessage204Response struct {
-}
-
-func (response PutPairingMessage204Response) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
-	w.WriteHeader(204)
-	return nil
-}
-
-type PutPairingMessage400ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
-
-func (response PutPairingMessage400ApplicationProblemPlusJSONResponse) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutPairingMessage401ApplicationProblemPlusJSONResponse Problem
-
-func (response PutPairingMessage401ApplicationProblemPlusJSONResponse) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutPairingMessage403ApplicationProblemPlusJSONResponse Problem
-
-func (response PutPairingMessage403ApplicationProblemPlusJSONResponse) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
+func (response PushOps403ApplicationProblemPlusJSONResponse) VisitPushOpsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -1491,34 +1515,6 @@ func (response PutPairingMessage403ApplicationProblemPlusJSONResponse) VisitPutP
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutPairingMessage404ApplicationProblemPlusJSONResponse Problem
-
-func (response PutPairingMessage404ApplicationProblemPlusJSONResponse) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type PutPairingMessage409ApplicationProblemPlusJSONResponse Problem
-
-func (response PutPairingMessage409ApplicationProblemPlusJSONResponse) VisitPutPairingMessageResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1571,6 +1567,20 @@ func (response CreateShare401ApplicationProblemPlusJSONResponse) VisitCreateShar
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateShare403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateShare403ApplicationProblemPlusJSONResponse) VisitCreateShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1631,6 +1641,20 @@ func (response DeleteShare401ApplicationProblemPlusJSONResponse) VisitDeleteShar
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteShare403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteShare403ApplicationProblemPlusJSONResponse) VisitDeleteShareResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1792,6 +1816,20 @@ func (response GetSnapshot401ApplicationProblemPlusJSONResponse) VisitGetSnapsho
 	return err
 }
 
+type GetSnapshot403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetSnapshot403ApplicationProblemPlusJSONResponse) VisitGetSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetSnapshot404ApplicationProblemPlusJSONResponse Problem
 
 func (response GetSnapshot404ApplicationProblemPlusJSONResponse) VisitGetSnapshotResponse(w http.ResponseWriter) error {
@@ -1848,6 +1886,20 @@ func (response PutSnapshot401ApplicationProblemPlusJSONResponse) VisitPutSnapsho
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutSnapshot403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutSnapshot403ApplicationProblemPlusJSONResponse) VisitPutSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1920,6 +1972,18 @@ func (response CreateTokens401ApplicationProblemPlusJSONResponse) VisitCreateTok
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAccountKey Read the wraps of the caller's account key at its current generation.
+	// (GET /v2/account-key)
+	GetAccountKey(ctx context.Context, request GetAccountKeyRequestObject) (GetAccountKeyResponseObject, error)
+	// PutAccountKey Store the caller's first account key, and mark the caller keyed at generation 1.
+	// (PUT /v2/account-key)
+	PutAccountKey(ctx context.Context, request PutAccountKeyRequestObject) (PutAccountKeyResponseObject, error)
+	// ResetAccountKey Replace the account key with the next generation, and the log with one snapshot.
+	// (POST /v2/account-key/reset)
+	ResetAccountKey(ctx context.Context, request ResetAccountKeyRequestObject) (ResetAccountKeyResponseObject, error)
+	// PutAccountKeyWrap Replace one wrap of the account key's current generation.
+	// (PUT /v2/account-key/wraps/{kind})
+	PutAccountKeyWrap(ctx context.Context, request PutAccountKeyWrapRequestObject) (PutAccountKeyWrapResponseObject, error)
 	// StartAuthorization Send the browser to the OIDC issuer.
 	// (GET /v2/authorizations)
 	StartAuthorization(ctx context.Context, request StartAuthorizationRequestObject) (StartAuthorizationResponseObject, error)
@@ -1929,33 +1993,18 @@ type StrictServerInterface interface {
 	// ListDevices List the caller's devices, oldest first.
 	// (GET /v2/devices)
 	ListDevices(ctx context.Context, request ListDevicesRequestObject) (ListDevicesResponseObject, error)
+	// ProveDeviceKey Mark the calling device keyed at a generation by proving it holds that account key.
+	// (POST /v2/devices/current/key-proof)
+	ProveDeviceKey(ctx context.Context, request ProveDeviceKeyRequestObject) (ProveDeviceKeyResponseObject, error)
 	// DeleteDevice Revoke one of the caller's devices and its tokens.
 	// (DELETE /v2/devices/{device_id})
 	DeleteDevice(ctx context.Context, request DeleteDeviceRequestObject) (DeleteDeviceResponseObject, error)
-	// GetKey Read the caller's wrapped data key.
-	// (GET /v2/key)
-	GetKey(ctx context.Context, request GetKeyRequestObject) (GetKeyResponseObject, error)
-	// PutKey Store the caller's wrapped data key, once.
-	// (PUT /v2/key)
-	PutKey(ctx context.Context, request PutKeyRequestObject) (PutKeyResponseObject, error)
 	// ListOps Read the caller's log after a seq, oldest first.
 	// (GET /v2/ops)
 	ListOps(ctx context.Context, request ListOpsRequestObject) (ListOpsResponseObject, error)
 	// PushOps Append ops to the caller's log.
 	// (POST /v2/ops)
 	PushOps(ctx context.Context, request PushOpsRequestObject) (PushOpsResponseObject, error)
-	// ListPairings List the caller's pairings that have not expired, oldest first.
-	// (GET /v2/pairings)
-	ListPairings(ctx context.Context, request ListPairingsRequestObject) (ListPairingsResponseObject, error)
-	// CreatePairing Open a pairing for the calling device, the new one.
-	// (POST /v2/pairings)
-	CreatePairing(ctx context.Context, request CreatePairingRequestObject) (CreatePairingResponseObject, error)
-	// GetPairing Read one of the caller's pairings.
-	// (GET /v2/pairings/{pairing_id})
-	GetPairing(ctx context.Context, request GetPairingRequestObject) (GetPairingResponseObject, error)
-	// PutPairingMessage Store one message of the exchange.
-	// (PUT /v2/pairings/{pairing_id})
-	PutPairingMessage(ctx context.Context, request PutPairingMessageRequestObject) (PutPairingMessageResponseObject, error)
 	// CreateShare Store a sealed group for its share URL.
 	// (POST /v2/shares)
 	CreateShare(ctx context.Context, request CreateShareRequestObject) (CreateShareResponseObject, error)
@@ -2036,6 +2085,158 @@ type strictHandler struct {
 	options     StrictGinServerOptions
 }
 
+// GetAccountKey operation middleware
+func (sh *strictHandler) GetAccountKey(ctx *gin.Context) {
+	var request GetAccountKeyRequestObject
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAccountKey(ctx, request.(GetAccountKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAccountKey")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(GetAccountKeyResponseObject); ok {
+		if err := validResponse.VisitGetAccountKeyResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAccountKey operation middleware
+func (sh *strictHandler) PutAccountKey(ctx *gin.Context) {
+	var request PutAccountKeyRequestObject
+
+	var body PutAccountKeyJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAccountKey(ctx, request.(PutAccountKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAccountKey")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(PutAccountKeyResponseObject); ok {
+		if err := validResponse.VisitPutAccountKeyResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetAccountKey operation middleware
+func (sh *strictHandler) ResetAccountKey(ctx *gin.Context) {
+	var request ResetAccountKeyRequestObject
+
+	var body ResetAccountKeyJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetAccountKey(ctx, request.(ResetAccountKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetAccountKey")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ResetAccountKeyResponseObject); ok {
+		if err := validResponse.VisitResetAccountKeyResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAccountKeyWrap operation middleware
+func (sh *strictHandler) PutAccountKeyWrap(ctx *gin.Context, kind WrapKind) {
+	var request PutAccountKeyWrapRequestObject
+
+	request.Kind = kind
+
+	var body PutAccountKeyWrapJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAccountKeyWrap(ctx, request.(PutAccountKeyWrapRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAccountKeyWrap")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(PutAccountKeyWrapResponseObject); ok {
+		if err := validResponse.VisitPutAccountKeyWrapResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // StartAuthorization operation middleware
 func (sh *strictHandler) StartAuthorization(ctx *gin.Context, params StartAuthorizationParams) {
 	var request StartAuthorizationRequestObject
@@ -2114,6 +2315,48 @@ func (sh *strictHandler) ListDevices(ctx *gin.Context, params ListDevicesParams)
 	}
 }
 
+// ProveDeviceKey operation middleware
+func (sh *strictHandler) ProveDeviceKey(ctx *gin.Context) {
+	var request ProveDeviceKeyRequestObject
+
+	var body ProveDeviceKeyJSONRequestBody
+	var err error
+	// A request validator built on kin-openapi's openapi3filter with
+	// KeepValidatedValue leaves the value it validated on the body. Bind
+	// that value, matching member names exactly, so the handler receives
+	// what was validated instead of a second, case-insensitive decode.
+	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+		err = ctx.ShouldBindJSON(&body)
+	} else if binding.Validator != nil {
+		// ShouldBindJSON runs the struct validator after decoding; keep that.
+		err = binding.Validator.ValidateStruct(&body)
+	}
+	if err != nil {
+		sh.options.RequestErrorHandlerFunc(ctx, err)
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ProveDeviceKey(ctx, request.(ProveDeviceKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ProveDeviceKey")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		sh.options.HandlerErrorFunc(ctx, err)
+	} else if validResponse, ok := response.(ProveDeviceKeyResponseObject); ok {
+		if err := validResponse.VisitProveDeviceKeyResponse(ctx.Writer); err != nil {
+			sh.options.ResponseErrorHandlerFunc(ctx, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteDevice operation middleware
 func (sh *strictHandler) DeleteDevice(ctx *gin.Context, deviceId openapi_types.UUID) {
 	var request DeleteDeviceRequestObject
@@ -2133,72 +2376,6 @@ func (sh *strictHandler) DeleteDevice(ctx *gin.Context, deviceId openapi_types.U
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(DeleteDeviceResponseObject); ok {
 		if err := validResponse.VisitDeleteDeviceResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetKey operation middleware
-func (sh *strictHandler) GetKey(ctx *gin.Context) {
-	var request GetKeyRequestObject
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.GetKey(ctx, request.(GetKeyRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetKey")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(GetKeyResponseObject); ok {
-		if err := validResponse.VisitGetKeyResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutKey operation middleware
-func (sh *strictHandler) PutKey(ctx *gin.Context) {
-	var request PutKeyRequestObject
-
-	var body PutKeyJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.PutKey(ctx, request.(PutKeyRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutKey")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(PutKeyResponseObject); ok {
-		if err := validResponse.VisitPutKeyResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -2267,144 +2444,6 @@ func (sh *strictHandler) PushOps(ctx *gin.Context) {
 		sh.options.HandlerErrorFunc(ctx, err)
 	} else if validResponse, ok := response.(PushOpsResponseObject); ok {
 		if err := validResponse.VisitPushOpsResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// ListPairings operation middleware
-func (sh *strictHandler) ListPairings(ctx *gin.Context, params ListPairingsParams) {
-	var request ListPairingsRequestObject
-
-	request.Params = params
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.ListPairings(ctx, request.(ListPairingsRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "ListPairings")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(ListPairingsResponseObject); ok {
-		if err := validResponse.VisitListPairingsResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CreatePairing operation middleware
-func (sh *strictHandler) CreatePairing(ctx *gin.Context) {
-	var request CreatePairingRequestObject
-
-	var body CreatePairingJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.CreatePairing(ctx, request.(CreatePairingRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CreatePairing")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(CreatePairingResponseObject); ok {
-		if err := validResponse.VisitCreatePairingResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// GetPairing operation middleware
-func (sh *strictHandler) GetPairing(ctx *gin.Context, pairingId openapi_types.UUID) {
-	var request GetPairingRequestObject
-
-	request.PairingId = pairingId
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.GetPairing(ctx, request.(GetPairingRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "GetPairing")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(GetPairingResponseObject); ok {
-		if err := validResponse.VisitGetPairingResponse(ctx.Writer); err != nil {
-			sh.options.ResponseErrorHandlerFunc(ctx, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(ctx, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// PutPairingMessage operation middleware
-func (sh *strictHandler) PutPairingMessage(ctx *gin.Context, pairingId openapi_types.UUID) {
-	var request PutPairingMessageRequestObject
-
-	request.PairingId = pairingId
-
-	var body PutPairingMessageJSONRequestBody
-	var err error
-	// A request validator built on kin-openapi's openapi3filter with
-	// KeepValidatedValue leaves the value it validated on the body. Bind
-	// that value, matching member names exactly, so the handler receives
-	// what was validated instead of a second, case-insensitive decode.
-	if vb, ok := ctx.Request.Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
-		err = ctx.ShouldBindJSON(&body)
-	} else if binding.Validator != nil {
-		// ShouldBindJSON runs the struct validator after decoding; keep that.
-		err = binding.Validator.ValidateStruct(&body)
-	}
-	if err != nil {
-		sh.options.RequestErrorHandlerFunc(ctx, err)
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx *gin.Context, request interface{}) (interface{}, error) {
-		return sh.ssi.PutPairingMessage(ctx, request.(PutPairingMessageRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "PutPairingMessage")
-	}
-
-	response, err := handler(ctx, request)
-
-	if err != nil {
-		sh.options.HandlerErrorFunc(ctx, err)
-	} else if validResponse, ok := response.(PutPairingMessageResponseObject); ok {
-		if err := validResponse.VisitPutPairingMessageResponse(ctx.Writer); err != nil {
 			sh.options.ResponseErrorHandlerFunc(ctx, err)
 		}
 	} else if response != nil {
@@ -2645,66 +2684,74 @@ func (sh *strictHandler) CreateTokens(ctx *gin.Context) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

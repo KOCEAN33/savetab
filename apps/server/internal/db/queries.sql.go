@@ -7,92 +7,80 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
 
 const accessSession = `-- name: AccessSession :one
-SELECT d.id AS device_id, d.user_id
+SELECT d.id AS device_id, d.user_id, d.key_generation AS device_generation, u.key_generation AS user_generation
 FROM sessions AS s
 INNER JOIN devices AS d ON s.device_id = d.id
+INNER JOIN users AS u ON d.user_id = u.id
 WHERE s.token_hash = $1::bytea AND s.kind = 'access' AND s.expires_at > now() AND d.revoked_at IS NULL
 `
 
 type AccessSessionRow struct {
-	DeviceID uuid.UUID
-	UserID   uuid.UUID
+	DeviceID         uuid.UUID
+	UserID           uuid.UUID
+	DeviceGeneration *int32
+	UserGeneration   *int32
 }
 
-// The device and user of an access token's session, unless it expired or the device is revoked.
+// The device and user of an access token's session, with the account key generation each
+// holds, unless the session expired or the device is revoked.
 func (q *Queries) AccessSession(ctx context.Context, tokenHash []byte) (AccessSessionRow, error) {
 	row := q.db.QueryRow(ctx, accessSession, tokenHash)
 	var i AccessSessionRow
-	err := row.Scan(&i.DeviceID, &i.UserID)
+	err := row.Scan(
+		&i.DeviceID,
+		&i.UserID,
+		&i.DeviceGeneration,
+		&i.UserGeneration,
+	)
 	return i, err
 }
 
-const createPairing = `-- name: CreatePairing :one
-WITH gone AS (
-  DELETE FROM pairings
-  WHERE
-    user_id = $2::uuid AND id <> $1::uuid
-    AND (expires_at <= now() OR new_device_id = $3::uuid)
-)
-
-INSERT INTO pairings (id, user_id, new_device_id, commitment, expires_at)
-VALUES (
-  $1::uuid, $2::uuid, $3::uuid, $4::bytea,
-  now() + make_interval(secs => $5::float8)
-)
-RETURNING
-  id, new_device_id,
-  (SELECT d.name FROM devices AS d WHERE d.id = $3::uuid)::text AS new_device_name,
-  commitment, old_public, new_public, wrapped_key, expires_at
+const accountKeyWraps = `-- name: AccountKeyWraps :many
+SELECT u.key_generation::int AS generation, w.kind, w.kdf, w.wrapped_key
+FROM users AS u
+INNER JOIN key_wraps AS w ON u.id = w.user_id
+WHERE u.id = $1::uuid AND u.key_generation IS NOT NULL
+ORDER BY w.kind
 `
 
-type CreatePairingParams struct {
-	ID          uuid.UUID
-	UserID      uuid.UUID
-	NewDeviceID uuid.UUID
-	Commitment  []byte
-	TTLSeconds  float64
+type AccountKeyWrapsRow struct {
+	Generation int32
+	Kind       string
+	Kdf        json.RawMessage
+	WrappedKey []byte
 }
 
-type CreatePairingRow struct {
-	ID            uuid.UUID
-	NewDeviceID   uuid.UUID
-	NewDeviceName string
-	Commitment    []byte
-	OldPublic     []byte
-	NewPublic     []byte
-	WrappedKey    []byte
-	ExpiresAt     time.Time
-}
-
-// Opens a pairing for the device, which is the new one. It replaces a pairing the device still
-// has open and clears the user's expired ones. A pairing that holds the id stays, so the insert
-// is a unique violation.
-func (q *Queries) CreatePairing(ctx context.Context, arg CreatePairingParams) (CreatePairingRow, error) {
-	row := q.db.QueryRow(ctx, createPairing,
-		arg.ID,
-		arg.UserID,
-		arg.NewDeviceID,
-		arg.Commitment,
-		arg.TTLSeconds,
-	)
-	var i CreatePairingRow
-	err := row.Scan(
-		&i.ID,
-		&i.NewDeviceID,
-		&i.NewDeviceName,
-		&i.Commitment,
-		&i.OldPublic,
-		&i.NewPublic,
-		&i.WrappedKey,
-		&i.ExpiresAt,
-	)
-	return i, err
+// The user's account key generation with each of its wraps, none before the first key.
+func (q *Queries) AccountKeyWraps(ctx context.Context, userID uuid.UUID) ([]AccountKeyWrapsRow, error) {
+	rows, err := q.db.Query(ctx, accountKeyWraps, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountKeyWrapsRow
+	for rows.Next() {
+		var i AccountKeyWrapsRow
+		if err := rows.Scan(
+			&i.Generation,
+			&i.Kind,
+			&i.Kdf,
+			&i.WrappedKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteOpsThrough = `-- name: DeleteOpsThrough :exec
@@ -126,6 +114,15 @@ func (q *Queries) DeleteShare(ctx context.Context, arg DeleteShareParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteSnapshot = `-- name: DeleteSnapshot :exec
+DELETE FROM snapshots WHERE user_id = $1::uuid
+`
+
+func (q *Queries) DeleteSnapshot(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSnapshot, userID)
+	return err
 }
 
 const devices = `-- name: Devices :many
@@ -222,25 +219,6 @@ type InsertIdentityParams struct {
 func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) error {
 	_, err := q.db.Exec(ctx, insertIdentity, arg.Issuer, arg.Subject, arg.UserID)
 	return err
-}
-
-const insertKey = `-- name: InsertKey :execrows
-INSERT INTO key_wraps (user_id, wrapped_key) VALUES ($1::uuid, $2::bytea)
-ON CONFLICT (user_id) DO NOTHING
-`
-
-type InsertKeyParams struct {
-	UserID     uuid.UUID
-	WrappedKey []byte
-}
-
-// Stores the user's wrapped data key unless the user has one.
-func (q *Queries) InsertKey(ctx context.Context, arg InsertKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertKey, arg.UserID, arg.WrappedKey)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const insertLogin = `-- name: InsertLogin :exec
@@ -395,15 +373,22 @@ func (q *Queries) InsertUser(ctx context.Context) (uuid.UUID, error) {
 	return id, err
 }
 
-const key = `-- name: Key :one
-SELECT wrapped_key FROM key_wraps WHERE user_id = $1::uuid
+const lockAccountKey = `-- name: LockAccountKey :one
+SELECT next_seq, key_generation FROM users WHERE id = $1::uuid FOR UPDATE
 `
 
-func (q *Queries) Key(ctx context.Context, userID uuid.UUID) ([]byte, error) {
-	row := q.db.QueryRow(ctx, key, userID)
-	var wrapped_key []byte
-	err := row.Scan(&wrapped_key)
-	return wrapped_key, err
+type LockAccountKeyRow struct {
+	NextSeq       int64
+	KeyGeneration *int32
+}
+
+// The user's next seq and account key generation. It locks the user's row until the
+// transaction ends, the same lock a push takes.
+func (q *Queries) LockAccountKey(ctx context.Context, userID uuid.UUID) (LockAccountKeyRow, error) {
+	row := q.db.QueryRow(ctx, lockAccountKey, userID)
+	var i LockAccountKeyRow
+	err := row.Scan(&i.NextSeq, &i.KeyGeneration)
+	return i, err
 }
 
 const lockIdentity = `-- name: LockIdentity :exec
@@ -431,43 +416,6 @@ func (q *Queries) LockNextSeq(ctx context.Context, userID uuid.UUID) (int64, err
 	var next_seq int64
 	err := row.Scan(&next_seq)
 	return next_seq, err
-}
-
-const lockPairing = `-- name: LockPairing :one
-SELECT
-  new_device_id,
-  (old_public IS NOT NULL)::bool AS has_old,
-  (new_public IS NOT NULL)::bool AS has_new,
-  (wrapped_key IS NOT NULL)::bool AS has_key
-FROM pairings
-WHERE id = $1::uuid AND user_id = $2::uuid AND expires_at > now()
-FOR UPDATE
-`
-
-type LockPairingParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
-}
-
-type LockPairingRow struct {
-	NewDeviceID uuid.UUID
-	HasOld      bool
-	HasNew      bool
-	HasKey      bool
-}
-
-// Which messages one of the user's unexpired pairings holds. It locks the row until the
-// transaction ends.
-func (q *Queries) LockPairing(ctx context.Context, arg LockPairingParams) (LockPairingRow, error) {
-	row := q.db.QueryRow(ctx, lockPairing, arg.ID, arg.UserID)
-	var i LockPairingRow
-	err := row.Scan(
-		&i.NewDeviceID,
-		&i.HasOld,
-		&i.HasNew,
-		&i.HasKey,
-	)
-	return i, err
 }
 
 const opsAfter = `-- name: OpsAfter :many
@@ -519,114 +467,6 @@ func (q *Queries) OpsAfter(ctx context.Context, arg OpsAfterParams) ([]OpsAfterR
 	return items, nil
 }
 
-const pairing = `-- name: Pairing :one
-SELECT
-  p.id, p.new_device_id, d.name AS new_device_name,
-  p.commitment, p.old_public, p.new_public, p.wrapped_key, p.expires_at
-FROM pairings AS p
-INNER JOIN devices AS d ON p.new_device_id = d.id
-WHERE p.id = $1::uuid AND p.user_id = $2::uuid AND p.expires_at > now()
-`
-
-type PairingParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
-}
-
-type PairingRow struct {
-	ID            uuid.UUID
-	NewDeviceID   uuid.UUID
-	NewDeviceName string
-	Commitment    []byte
-	OldPublic     []byte
-	NewPublic     []byte
-	WrappedKey    []byte
-	ExpiresAt     time.Time
-}
-
-// One of the user's pairings, unless it expired.
-func (q *Queries) Pairing(ctx context.Context, arg PairingParams) (PairingRow, error) {
-	row := q.db.QueryRow(ctx, pairing, arg.ID, arg.UserID)
-	var i PairingRow
-	err := row.Scan(
-		&i.ID,
-		&i.NewDeviceID,
-		&i.NewDeviceName,
-		&i.Commitment,
-		&i.OldPublic,
-		&i.NewPublic,
-		&i.WrappedKey,
-		&i.ExpiresAt,
-	)
-	return i, err
-}
-
-const pairings = `-- name: Pairings :many
-SELECT
-  p.id, p.new_device_id, d.name AS new_device_name,
-  p.commitment, p.old_public, p.new_public, p.wrapped_key, p.expires_at
-FROM pairings AS p
-INNER JOIN devices AS d ON p.new_device_id = d.id
-WHERE
-  p.user_id = $1::uuid AND p.expires_at > now()
-  AND (p.expires_at, p.id) > ($2::timestamptz, $3::uuid)
-ORDER BY p.expires_at, p.id
-LIMIT $4::int
-`
-
-type PairingsParams struct {
-	UserID         uuid.UUID
-	AfterExpiresAt time.Time
-	AfterID        uuid.UUID
-	MaxRows        int32
-}
-
-type PairingsRow struct {
-	ID            uuid.UUID
-	NewDeviceID   uuid.UUID
-	NewDeviceName string
-	Commitment    []byte
-	OldPublic     []byte
-	NewPublic     []byte
-	WrappedKey    []byte
-	ExpiresAt     time.Time
-}
-
-// One page of the user's pairings that have not expired, oldest first, after the given position.
-func (q *Queries) Pairings(ctx context.Context, arg PairingsParams) ([]PairingsRow, error) {
-	rows, err := q.db.Query(ctx, pairings,
-		arg.UserID,
-		arg.AfterExpiresAt,
-		arg.AfterID,
-		arg.MaxRows,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []PairingsRow
-	for rows.Next() {
-		var i PairingsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.NewDeviceID,
-			&i.NewDeviceName,
-			&i.Commitment,
-			&i.OldPublic,
-			&i.NewPublic,
-			&i.WrappedKey,
-			&i.ExpiresAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const pendingLogin = `-- name: PendingLogin :one
 SELECT redirect_uri, client_state, code_challenge, nonce, issuer_verifier
 FROM logins
@@ -655,6 +495,32 @@ func (q *Queries) PendingLogin(ctx context.Context, stateHash []byte) (PendingLo
 	return i, err
 }
 
+const proveDeviceKey = `-- name: ProveDeviceKey :execrows
+UPDATE devices AS d SET key_generation = $1::int
+WHERE
+  d.id = $2::uuid
+  AND EXISTS (
+    SELECT 1 FROM users AS u
+    WHERE u.id = d.user_id AND u.key_generation = $1::int AND u.key_proof_hash = $3::bytea
+  )
+`
+
+type ProveDeviceKeyParams struct {
+	Generation int32
+	DeviceID   uuid.UUID
+	ProofHash  []byte
+}
+
+// Marks the device keyed at the generation when the proof hash is the one the user stores for
+// that generation, the user's current one.
+func (q *Queries) ProveDeviceKey(ctx context.Context, arg ProveDeviceKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, proveDeviceKey, arg.Generation, arg.DeviceID, arg.ProofHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeDevice = `-- name: RevokeDevice :execrows
 UPDATE devices SET revoked_at = now()
 WHERE id = $1::uuid AND user_id = $2::uuid AND revoked_at IS NULL
@@ -672,6 +538,36 @@ func (q *Queries) RevokeDevice(ctx context.Context, arg RevokeDeviceParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setAccountKey = `-- name: SetAccountKey :exec
+UPDATE users SET key_generation = $1::int, key_proof_hash = $2::bytea
+WHERE id = $3::uuid
+`
+
+type SetAccountKeyParams struct {
+	Generation int32
+	ProofHash  []byte
+	UserID     uuid.UUID
+}
+
+func (q *Queries) SetAccountKey(ctx context.Context, arg SetAccountKeyParams) error {
+	_, err := q.db.Exec(ctx, setAccountKey, arg.Generation, arg.ProofHash, arg.UserID)
+	return err
+}
+
+const setDeviceGeneration = `-- name: SetDeviceGeneration :exec
+UPDATE devices SET key_generation = $1::int WHERE id = $2::uuid
+`
+
+type SetDeviceGenerationParams struct {
+	Generation int32
+	DeviceID   uuid.UUID
+}
+
+func (q *Queries) SetDeviceGeneration(ctx context.Context, arg SetDeviceGenerationParams) error {
+	_, err := q.db.Exec(ctx, setDeviceGeneration, arg.Generation, arg.DeviceID)
+	return err
 }
 
 const setLoginCode = `-- name: SetLoginCode :execrows
@@ -818,4 +714,28 @@ func (q *Queries) UpsertSnapshot(ctx context.Context, arg UpsertSnapshotParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertWrap = `-- name: UpsertWrap :exec
+INSERT INTO key_wraps (user_id, kind, kdf, wrapped_key)
+VALUES ($1::uuid, $2::text, $3::jsonb, $4::bytea)
+ON CONFLICT (user_id, kind) DO UPDATE SET kdf = excluded.kdf, wrapped_key = excluded.wrapped_key, created_at = now()
+`
+
+type UpsertWrapParams struct {
+	UserID     uuid.UUID
+	Kind       string
+	Kdf        json.RawMessage
+	WrappedKey []byte
+}
+
+// Stores the user's wrap of a kind, replacing the one the user has.
+func (q *Queries) UpsertWrap(ctx context.Context, arg UpsertWrapParams) error {
+	_, err := q.db.Exec(ctx, upsertWrap,
+		arg.UserID,
+		arg.Kind,
+		arg.Kdf,
+		arg.WrappedKey,
+	)
+	return err
 }

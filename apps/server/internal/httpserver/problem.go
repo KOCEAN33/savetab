@@ -46,6 +46,10 @@ func problemTypeOf(kind errs.Kind) problemType {
 		return problemType{"/problems/cancelled", "Request cancelled"}
 	case errs.Unavailable:
 		return problemType{"/problems/unavailable", "Service unavailable"}
+	case errs.KeyGeneration:
+		return problemType{"/problems/key-generation", "Account key generation differs"}
+	case errs.KeyProof:
+		return problemType{"/problems/key-proof", "Key proof does not match"}
 	case errs.Internal:
 		return problemType{"/problems/internal", "Internal error"}
 	}

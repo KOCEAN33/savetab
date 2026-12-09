@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -19,14 +20,14 @@ import (
 	"github.com/KOCEAN33/savetab/apps/server/internal/platform/logline"
 )
 
-// maxMessageBytes bounds a wrapped key and a pairing message, which the contract's schema bounds
-// only as base64 text.
+// maxMessageBytes bounds a wrap, which the contract's schema bounds only as base64 text.
 const maxMessageBytes = 1024
 
 // The extensions of api/openapi.yaml this package reads.
 const (
 	extBodyLimit   = "x-body-limit-bytes"
 	extPageSizeMax = "x-page-size-maximum"
+	extAccess      = "x-savetab-access"
 )
 
 // Handlers serves the /v2 operations of api/openapi.yaml. A request reaches one only after the
@@ -35,8 +36,8 @@ const (
 type Handlers struct {
 	bus   *bus.Bus
 	login *Login
-	// The page sizes of the three lists, as spec states them.
-	opsPage, devicesPage, pairingsPage pageSize
+	// The page sizes of the two lists, as spec states them.
+	opsPage, devicesPage pageSize
 }
 
 var _ StrictServerInterface = (*Handlers)(nil)
@@ -45,7 +46,7 @@ var _ StrictServerInterface = (*Handlers)(nil)
 func NewHandlers(b *bus.Bus, login *Login, spec *openapi3.T) *Handlers {
 	return &Handlers{
 		bus: b, login: login,
-		opsPage: pageSizeOf(spec, "/v2/ops"), devicesPage: pageSizeOf(spec, "/v2/devices"), pairingsPage: pageSizeOf(spec, "/v2/pairings"),
+		opsPage: pageSizeOf(spec, "/v2/ops"), devicesPage: pageSizeOf(spec, "/v2/devices"),
 	}
 }
 
@@ -135,18 +136,51 @@ func nextToken(next *bus.Cursor, list string, userID uuid.UUID) *string {
 
 type callerKey struct{}
 
-// Authenticate resolves the bearer token of a request to an operation that takes one by spec,
-// and ends such a request without a working token through fail.
-func Authenticate(b *bus.Bus, spec *openapi3.T, fail func(*gin.Context, error)) MiddlewareFunc {
-	open := map[string]bool{}
+// access is who may call an operation, as its x-savetab-access declares.
+type access string
+
+const (
+	// accessOpen takes no token.
+	accessOpen access = "open"
+	// accessSignedIn takes the access token of a device that is not revoked.
+	accessSignedIn access = "signed-in"
+	// accessKeyed takes a signed-in device that has proved the user's current account key.
+	accessKeyed access = "keyed"
+)
+
+// accessOf reads the access of every operation of spec, keyed by routeKey. An operation that
+// declares none, or whose security disagrees with it, is an error, so no operation opens by
+// omission.
+func accessOf(spec *openapi3.T) (map[string]access, error) {
+	classes := map[string]access{}
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
+			value, _ := op.Extensions[extAccess].(string)
+			class := access(value)
+			if class != accessOpen && class != accessSignedIn && class != accessKeyed {
+				return nil, fmt.Errorf("%s %s: %s is %q, want open, signed-in, or keyed", method, path, extAccess, value)
+			}
 			// An operation without a security of its own takes the document's, the bearer token.
-			open[routeKey(method, path)] = op.Security != nil && len(*op.Security) == 0
+			if noToken := op.Security != nil && len(*op.Security) == 0; noToken != (class == accessOpen) {
+				return nil, fmt.Errorf("%s %s: %s is %s, which its security contradicts", method, path, extAccess, class)
+			}
+			classes[routeKey(method, path)] = class
 		}
 	}
+	return classes, nil
+}
+
+// Authenticate holds each request to the access its operation declares in spec: it resolves
+// the bearer token of a signed-in or keyed operation, and ends a request without a working token
+// or a keyed request from a device that is not keyed through fail.
+func Authenticate(b *bus.Bus, spec *openapi3.T, fail func(*gin.Context, error)) (MiddlewareFunc, error) {
+	classes, err := accessOf(spec)
+	if err != nil {
+		return nil, err
+	}
 	return func(c *gin.Context) {
-		if open[c.Request.Method+" "+c.FullPath()] {
+		class := classes[c.Request.Method+" "+c.FullPath()]
+		if class == accessOpen {
 			return
 		}
 		token, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
@@ -160,8 +194,14 @@ func Authenticate(b *bus.Bus, spec *openapi3.T, fail func(*gin.Context, error)) 
 			return
 		}
 		logline.SetUser(c.Request.Context(), caller.UserID.String())
+		if class == accessKeyed {
+			if err := caller.RequireKeyed("authenticate"); err != nil {
+				fail(c, err)
+				return
+			}
+		}
 		c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), callerKey{}, caller))
-	}
+	}, nil
 }
 
 // callerOf returns the caller Authenticate resolved. Every operation that calls it takes a
