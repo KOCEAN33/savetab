@@ -1,12 +1,14 @@
+import { argon2id } from 'hash-wasm';
 import type { ItemRecord, Op } from './model';
 import type { ShareContent } from './textio';
 
 /**
- * Client-side encryption for sync, on WebCrypto. The formats are in docs/plans/onetab-parity.md
- * "P4". The server stores what these functions seal and can open none of it.
+ * Client-side encryption for sync, on WebCrypto and hash-wasm's Argon2id. The key hierarchy and the
+ * formats are in docs/plans/passphrase-keys.md. The server stores what these functions seal and can
+ * open none of it.
  */
 
-/** A blob, key, or recovery text that does not open: damaged, made for another user, or wrong. */
+/** A blob, key, passphrase, or recovery text that does not open: damaged, made for another user or generation, or wrong. */
 export class CryptoError extends Error {
   constructor() {
     super('The key or the data is not valid');
@@ -15,10 +17,11 @@ export class CryptoError extends Error {
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
-const BLOB_VERSION = 1;
+const BLOB_VERSION = 2;
+/** Share blobs keep the first format, `0x01 | nonce | ciphertext and tag`: their key never changes generation. */
+const SHARE_VERSION = 1;
 const NONCE_BYTES = 12;
 const KEY_BYTES = 32;
-const ECDH = { name: 'ECDH', namedCurve: 'P-256' } as const;
 
 const utf8 = (text: string): Bytes => new TextEncoder().encode(text);
 
@@ -44,27 +47,42 @@ async function checked<T>(work: Promise<T>): Promise<T> {
 const aesKey = (raw: Uint8Array) =>
   checked(crypto.subtle.importKey('raw', raw as Bytes, 'AES-GCM', false, ['encrypt', 'decrypt']));
 
-/** `0x01 | nonce | ciphertext and tag`, the layout of every blob. */
-async function seal(key: CryptoKey, aad: string, plaintext: Uint8Array): Promise<Bytes> {
+/** `header | nonce | ciphertext and tag`. */
+async function seal(key: CryptoKey, header: Uint8Array, aad: string, plaintext: Uint8Array): Promise<Bytes> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
-  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce, additionalData: utf8(aad) }, key, plaintext as Bytes);
-  return concat(Uint8Array.of(BLOB_VERSION), nonce, new Uint8Array(sealed));
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce, additionalData: utf8(aad) },
+    key,
+    plaintext as Bytes,
+  );
+  return concat(header, nonce, new Uint8Array(sealed));
 }
 
-async function open(key: CryptoKey, aad: string, blob: Uint8Array): Promise<Bytes> {
-  if (blob[0] !== BLOB_VERSION) throw new CryptoError();
-  const nonce = blob.slice(1, 1 + NONCE_BYTES);
-  const sealed = blob.slice(1 + NONCE_BYTES);
-  return new Uint8Array(await checked(crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: utf8(aad) }, key, sealed)));
+async function open(key: CryptoKey, header: Uint8Array, aad: string, blob: Uint8Array): Promise<Bytes> {
+  if (blob.length < header.length || header.some((byte, i) => blob[i] !== byte)) throw new CryptoError();
+  const nonce = blob.slice(header.length, header.length + NONCE_BYTES);
+  const sealed = blob.slice(header.length + NONCE_BYTES);
+  return new Uint8Array(
+    await checked(crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce, additionalData: utf8(aad) }, key, sealed)),
+  );
 }
 
-async function hkdf(secret: Uint8Array, info: Uint8Array, bytes: number): Promise<Bytes> {
+/** `0x02 | generation as u32 big-endian`, the header of every sync blob. Refuses a generation outside a u32 above 0. */
+function header(generation: number): Bytes {
+  if (!Number.isInteger(generation) || generation < 1 || generation > 0xffff_ffff) throw new CryptoError();
+  const out = new Uint8Array(5);
+  out[0] = BLOB_VERSION;
+  new DataView(out.buffer).setUint32(1, generation);
+  return out;
+}
+
+async function hkdf(secret: Uint8Array, info: string): Promise<Bytes> {
   const key = await crypto.subtle.importKey('raw', secret as Bytes, 'HKDF', false, ['deriveBits']);
-  const params = { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: info as Bytes };
-  return new Uint8Array(await crypto.subtle.deriveBits(params, key, bytes * 8));
+  const params = { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(), info: utf8(info) };
+  return new Uint8Array(await crypto.subtle.deriveBits(params, key, KEY_BYTES * 8));
 }
 
-/** 32 random bytes: a data key or a recovery key. */
+/** 32 random bytes: an account key or a recovery key. */
 export function randomKey(): Bytes {
   return crypto.getRandomValues(new Uint8Array(KEY_BYTES));
 }
@@ -105,91 +123,157 @@ export function decodeRecoveryKey(text: string): Bytes {
   return key;
 }
 
-const wrappingKey = async (recoveryKey: Uint8Array) => aesKey(await hkdf(recoveryKey, utf8('savetab-wrap-v1'), KEY_BYTES));
-
-/** The data key as the server stores it, readable only with the recovery key. */
-export async function wrapDataKey(recoveryKey: Uint8Array, userId: string, dataKey: Uint8Array): Promise<Bytes> {
-  return seal(await wrappingKey(recoveryKey), `savetab-wrap-v1|${userId}`, dataKey);
+/** The account key's subkey that seals ops and snapshots, bound to the key's generation. */
+export interface DataKey {
+  readonly key: CryptoKey;
+  readonly generation: number;
 }
 
-export async function unwrapDataKey(recoveryKey: Uint8Array, userId: string, blob: Uint8Array): Promise<Bytes> {
-  return open(await wrappingKey(recoveryKey), `savetab-wrap-v1|${userId}`, blob);
+/** Derives the data key of account key `accountKey` at `generation`, imported once per session. */
+export async function importAccountKey(accountKey: Uint8Array, generation: number): Promise<DataKey> {
+  header(generation);
+  return { key: await aesKey(await hkdf(accountKey, 'savetab-data-v2')), generation };
 }
 
-/** The data key in the form `sealOp` and `openOp` take, imported once per session. */
-export function importDataKey(dataKey: Uint8Array): Promise<CryptoKey> {
-  return aesKey(dataKey);
+/** What a device shows the server to prove it holds the account key of `generation`. The server stores only its SHA-256. */
+export async function keyProof(accountKey: Uint8Array, generation: number): Promise<Bytes> {
+  header(generation);
+  return hkdf(accountKey, `savetab-auth-v2|${generation}`);
 }
 
-const opAad = (userId: string, opId: string) => `savetab-op-v1|${userId}|${opId}`;
+const opAad = (userId: string, generation: number, opId: string) => `savetab-op-v2|${userId}|${generation}|${opId}`;
 
-export function sealOp(key: CryptoKey, userId: string, op: Op): Promise<Bytes> {
-  return seal(key, opAad(userId, op.opId), utf8(JSON.stringify(op)));
+export function sealOp(key: DataKey, userId: string, op: Op): Promise<Bytes> {
+  return seal(key.key, header(key.generation), opAad(userId, key.generation, op.opId), utf8(JSON.stringify(op)));
 }
 
 /** Opens a pulled op. `opId` is the id the server lists the blob under, which the blob must have been sealed for. */
-export async function openOp(key: CryptoKey, userId: string, opId: string, blob: Uint8Array): Promise<Op> {
-  return JSON.parse(new TextDecoder().decode(await open(key, opAad(userId, opId), blob))) as Op;
+export async function openOp(key: DataKey, userId: string, opId: string, blob: Uint8Array): Promise<Op> {
+  const plaintext = await open(key.key, header(key.generation), opAad(userId, key.generation, opId), blob);
+  return JSON.parse(new TextDecoder().decode(plaintext)) as Op;
 }
 
-const snapshotAad = (userId: string, seq: number) => `savetab-snapshot-v1|${userId}|${seq}`;
+const snapshotAad = (userId: string, generation: number, seq: number) =>
+  `savetab-snapshot-v2|${userId}|${generation}|${seq}`;
 
 /** Seals every record a device holds as the snapshot of the log up to `seq`. */
-export function sealSnapshot(key: CryptoKey, userId: string, seq: number, records: ItemRecord[]): Promise<Bytes> {
-  return seal(key, snapshotAad(userId, seq), utf8(JSON.stringify(records)));
+export function sealSnapshot(key: DataKey, userId: string, seq: number, records: ItemRecord[]): Promise<Bytes> {
+  return seal(key.key, header(key.generation), snapshotAad(userId, key.generation, seq), utf8(JSON.stringify(records)));
 }
 
 /** Opens a snapshot. `seq` is the one the server lists the blob under, which the blob must have been sealed for. */
-export async function openSnapshot(key: CryptoKey, userId: string, seq: number, blob: Uint8Array): Promise<ItemRecord[]> {
-  return JSON.parse(new TextDecoder().decode(await open(key, snapshotAad(userId, seq), blob))) as ItemRecord[];
+export async function openSnapshot(key: DataKey, userId: string, seq: number, blob: Uint8Array): Promise<ItemRecord[]> {
+  const plaintext = await open(key.key, header(key.generation), snapshotAad(userId, key.generation, seq), blob);
+  return JSON.parse(new TextDecoder().decode(plaintext)) as ItemRecord[];
+}
+
+type WrapKind = 'passphrase' | 'recovery';
+
+const wrapAad = (userId: string, generation: number, kind: WrapKind) =>
+  `savetab-wrap-v2|${userId}|${generation}|${kind}`;
+
+const recoveryKek = async (recoveryKey: Uint8Array) => aesKey(await hkdf(recoveryKey, 'savetab-kek-recovery-v2'));
+
+/** The account key as the server stores it, readable with the recovery key. */
+export async function wrapWithRecoveryKey(
+  recoveryKey: Uint8Array,
+  userId: string,
+  generation: number,
+  accountKey: Uint8Array,
+): Promise<Bytes> {
+  return seal(await recoveryKek(recoveryKey), header(generation), wrapAad(userId, generation, 'recovery'), accountKey);
+}
+
+export async function unwrapWithRecoveryKey(
+  recoveryKey: Uint8Array,
+  userId: string,
+  generation: number,
+  blob: Uint8Array,
+): Promise<Bytes> {
+  return open(await recoveryKek(recoveryKey), header(generation), wrapAad(userId, generation, 'recovery'), blob);
+}
+
+/** The Argon2id settings of a passphrase wrap, stored beside it. */
+export interface PassphraseKdf {
+  alg: 'argon2id';
+  t: number;
+  /** KiB */
+  m: number;
+  p: number;
+  salt: Uint8Array;
+}
+
+export interface PassphraseWrap {
+  kdf: PassphraseKdf;
+  data: Uint8Array;
+}
+
+/** RFC 9106's second recommended setting. Unwrapping refuses any other, so a server cannot weaken or inflate the work. */
+const ARGON2 = { t: 3, m: 65536, p: 4 } as const;
+const SALT_BYTES = 16;
+const PASSPHRASE_MIN = 12;
+const PASSPHRASE_MAX = 1024;
+
+async function passphraseKek(passphrase: string, kdf: PassphraseKdf): Promise<CryptoKey> {
+  const sameSettings = kdf.alg === 'argon2id' && kdf.t === ARGON2.t && kdf.m === ARGON2.m && kdf.p === ARGON2.p;
+  if (!sameSettings || kdf.salt.length !== SALT_BYTES) throw new CryptoError();
+  // Characters are counted as code points.
+  const normalized = passphrase.normalize('NFKC');
+  const length = [...normalized].length;
+  if (length < PASSPHRASE_MIN || length > PASSPHRASE_MAX) throw new CryptoError();
+  const kek = await argon2id({
+    password: utf8(normalized),
+    salt: kdf.salt,
+    iterations: kdf.t,
+    memorySize: kdf.m,
+    parallelism: kdf.p,
+    hashLength: KEY_BYTES,
+    outputType: 'binary',
+  });
+  return aesKey(kek);
+}
+
+/** The account key as the server stores it, readable with the passphrase. Runs Argon2id at 64 MiB: call it from a page, not the background. */
+export async function wrapWithPassphrase(
+  passphrase: string,
+  userId: string,
+  generation: number,
+  accountKey: Uint8Array,
+): Promise<PassphraseWrap> {
+  const kdf: PassphraseKdf = { alg: 'argon2id', ...ARGON2, salt: crypto.getRandomValues(new Uint8Array(SALT_BYTES)) };
+  const data = await seal(
+    await passphraseKek(passphrase, kdf),
+    header(generation),
+    wrapAad(userId, generation, 'passphrase'),
+    accountKey,
+  );
+  return { kdf, data };
+}
+
+export async function unwrapWithPassphrase(
+  passphrase: string,
+  userId: string,
+  generation: number,
+  wrap: PassphraseWrap,
+): Promise<Bytes> {
+  return open(
+    await passphraseKek(passphrase, wrap.kdf),
+    header(generation),
+    wrapAad(userId, generation, 'passphrase'),
+    wrap.data,
+  );
 }
 
 const SHARE_AAD = 'savetab-share-v1';
+const SHARE_HEADER = Uint8Array.of(SHARE_VERSION);
 
 /** Seals a shared page under the key made for it, which travels in the share URL's fragment. */
 export async function sealShare(shareKey: Uint8Array, content: ShareContent): Promise<Bytes> {
-  return seal(await aesKey(shareKey), SHARE_AAD, utf8(JSON.stringify(content)));
+  return seal(await aesKey(shareKey), SHARE_HEADER, SHARE_AAD, utf8(JSON.stringify(content)));
 }
 
 export async function openShare(shareKey: Uint8Array, blob: Uint8Array): Promise<ShareContent> {
-  return JSON.parse(new TextDecoder().decode(await open(await aesKey(shareKey), SHARE_AAD, blob))) as ShareContent;
-}
-
-/** One side's key pair for a pairing. `publicKey` is the uncompressed point, 65 bytes. */
-export interface PairingKeys {
-  privateKey: CryptoKey;
-  publicKey: Bytes;
-}
-
-export async function makePairingKeys(): Promise<PairingKeys> {
-  const pair = await crypto.subtle.generateKey(ECDH, false, ['deriveBits']);
-  return { privateKey: pair.privateKey, publicKey: new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)) };
-}
-
-/** What the new device sends before it sees the other public key, so it cannot pick its key to fit a code. */
-export async function pairingCommitment(publicKey: Uint8Array): Promise<Bytes> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-256', publicKey as Bytes));
-}
-
-export async function pairingSecret(privateKey: CryptoKey, otherPublic: Uint8Array): Promise<Bytes> {
-  const other = await checked(crypto.subtle.importKey('raw', otherPublic as Bytes, ECDH, false, []));
-  return new Uint8Array(await checked(crypto.subtle.deriveBits({ name: 'ECDH', public: other }, privateKey, 256)));
-}
-
-/** The 6 digits both users compare. They match only when both devices hold the same secret and saw the same two public keys. */
-export async function pairingCode(secret: Uint8Array, oldPublic: Uint8Array, newPublic: Uint8Array): Promise<string> {
-  const derived = await hkdf(secret, concat(utf8('savetab-pair-code-v1'), oldPublic, newPublic), 4);
-  const number = new DataView(derived.buffer).getUint32(0) % 1_000_000;
-  return String(number).padStart(6, '0');
-}
-
-const pairedKey = async (secret: Uint8Array) => aesKey(await hkdf(secret, utf8('savetab-pair-key-v1'), KEY_BYTES));
-
-/** The data key as the signed-in device sends it to the new device, after both users confirmed the code. */
-export async function sealPairedKey(secret: Uint8Array, userId: string, dataKey: Uint8Array): Promise<Bytes> {
-  return seal(await pairedKey(secret), `savetab-pair-key-v1|${userId}`, dataKey);
-}
-
-export async function openPairedKey(secret: Uint8Array, userId: string, blob: Uint8Array): Promise<Bytes> {
-  return open(await pairedKey(secret), `savetab-pair-key-v1|${userId}`, blob);
+  return JSON.parse(
+    new TextDecoder().decode(await open(await aesKey(shareKey), SHARE_HEADER, SHARE_AAD, blob)),
+  ) as ShareContent;
 }
