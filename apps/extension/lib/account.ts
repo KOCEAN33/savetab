@@ -1,13 +1,29 @@
 import { browser } from 'wxt/browser';
-import { CryptoError, randomKey } from '@savetab/core';
-import { leaveSync, type SyncAccount } from './db';
+import {
+  CryptoError,
+  decodeRecoveryKey,
+  encodeRecoveryKey,
+  keyProof,
+  randomKey,
+  unwrapWithRecoveryKey,
+  wrapWithRecoveryKey,
+} from '@savetab/core';
+import {
+  PassphraseLengthError,
+  unwrapWithPassphrase,
+  wrapWithPassphrase,
+  type PassphraseKdf,
+  type PassphraseWrap,
+} from '@savetab/core/passphrase';
+import { joinSync, leaveSync, syncAccount, type SyncAccount } from './db';
 import { client, fromBase64, listAll, requestTokens, SyncError, toBase64, type Login } from './sync';
 
 export type AccountErrorCode =
   | 'loginFailed'
+  | 'wrongPassphrase'
   | 'wrongRecoveryKey'
-  | 'pairingExpired'
-  | 'pairingMismatch'
+  | 'passphraseLength'
+  | 'passphraseMismatch'
   | 'serverFailed';
 
 /** A failure the account page shows in its own words. */
@@ -20,7 +36,7 @@ export class AccountError extends Error {
 /** The code the page shows for any failure of an account step. */
 export function accountErrorCode(err: unknown): AccountErrorCode {
   if (err instanceof AccountError) return err.code;
-  if (err instanceof CryptoError) return 'wrongRecoveryKey';
+  if (err instanceof PassphraseLengthError) return 'passphraseLength';
   return 'serverFailed';
 }
 
@@ -31,42 +47,26 @@ export interface Device {
   current: boolean;
 }
 
-/** A pairing as the server relays it (plan P4, "Pairing relay"). Binary fields are base64. */
-export interface Pairing {
-  id: string;
-  newDeviceName: string;
-  commitment: string;
-  oldPublic?: string;
-  newPublic?: string;
-  wrappedKey?: string;
-}
-
-/** The `Pairing` and `Device` of `apps/server/api/openapi.yaml`, less the fields no caller reads. */
-interface WirePairing {
-  id: string;
-  new_device_name: string;
-  commitment: string;
-  old_public?: string;
-  new_public?: string;
-  wrapped_key?: string;
-}
+/** The `Device`, `Wrap`, and `AccountKey` of `apps/server/api/openapi.yaml`, less the fields no caller reads. Binary fields are base64. */
 interface WireDevice {
   id: string;
   name: string;
   created_at: string;
   current: boolean;
 }
-
-const toPairing = (p: WirePairing): Pairing => ({
-  id: p.id,
-  newDeviceName: p.new_device_name,
-  commitment: p.commitment,
-  oldPublic: p.old_public,
-  newPublic: p.new_public,
-  wrappedKey: p.wrapped_key,
-});
+interface WireWrap {
+  kind: 'passphrase' | 'recovery';
+  kdf?: Omit<PassphraseKdf, 'salt'> & { salt: string };
+  data: string;
+}
+interface WireAccountKey {
+  generation: number;
+  wraps: WireWrap[];
+}
 
 const base64Url = (bytes: Uint8Array) => toBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+const json = (method: string, value: unknown): RequestInit => ({ method, body: JSON.stringify(value) });
 
 /** The owner's sync server. Every device syncs through it. */
 export const SYNC_SERVER = 'https://savetab.lab.hiriri.com';
@@ -102,10 +102,10 @@ export async function logIn(deviceName: string): Promise<Login> {
   return { ...server, ...(await requestTokens(server, grant)) };
 }
 
-/** The account's wrapped data key, or undefined when no device has made one yet. */
-async function wrappedKey(login: Login): Promise<Uint8Array<ArrayBuffer> | undefined> {
+/** The account key's wraps at its current generation, or undefined when no device has made the key yet. */
+async function readAccountKey(login: Login): Promise<WireAccountKey | undefined> {
   try {
-    return fromBase64((await client(login)<{ data: string }>('/v2/key')).data);
+    return await client(login)<WireAccountKey>('/v2/account-key');
   } catch (err) {
     if (err instanceof SyncError && err.status === 404) return undefined;
     throw err;
@@ -113,36 +113,116 @@ async function wrappedKey(login: Login): Promise<Uint8Array<ArrayBuffer> | undef
 }
 
 export async function accountHasKey(login: Login): Promise<boolean> {
-  return (await wrappedKey(login)) !== undefined;
+  return (await readAccountKey(login)) !== undefined;
 }
 
-// The account key endpoints and the passphrase replace these steps in docs/plans/passphrase-keys.md
-// step 4. Until then they refuse, so the page shows its server error.
-const STEP_4 = 'Replaced by the passphrase flows of docs/plans/passphrase-keys.md step 4';
-
-export async function createAccountKey(_login: Login): Promise<string> {
-  throw new Error(STEP_4);
+function wireWrap(kind: WireWrap['kind'], wrap: PassphraseWrap | Uint8Array): WireWrap {
+  if (wrap instanceof Uint8Array) return { kind, data: toBase64(wrap) };
+  return { kind, kdf: { ...wrap.kdf, salt: toBase64(wrap.kdf.salt) }, data: toBase64(wrap.data) };
 }
 
-export async function joinByRecoveryKey(_login: Login, _recoveryKey: string): Promise<void> {
-  throw new Error(STEP_4);
+/** Both wraps of a new account key at `generation`, with its key proof, as `PUT /v2/account-key` and the reset take them. Returns the recovery key as the user writes it down. */
+async function newKeyBody(login: Login, passphrase: string, accountKey: Uint8Array, generation: number) {
+  const recoveryKey = randomKey();
+  const body = {
+    generation,
+    wraps: [
+      wireWrap('passphrase', await wrapWithPassphrase(passphrase, login.userId, generation, accountKey)),
+      wireWrap('recovery', await wrapWithRecoveryKey(recoveryKey, login.userId, generation, accountKey)),
+    ],
+    proof: toBase64(await keyProof(accountKey, generation)),
+  };
+  return { body, recoveryKey: encodeRecoveryKey(recoveryKey) };
 }
 
-export async function requestPairing(_login: Login): Promise<{ code: string; join: () => Promise<void> }> {
-  throw new Error(STEP_4);
+/**
+ * Join with the account key of `generation`. A device that rejoins has stored its account, whose
+ * tokens a refresh during the unwrap may have replaced, so those tokens win over the ones `login` holds.
+ */
+async function join(login: Login, accountKey: Uint8Array, generation: number): Promise<void> {
+  const stored = await syncAccount();
+  const tokens = stored?.deviceId === login.deviceId ? stored : login;
+  const { serverUrl, userId, deviceId } = login;
+  const { accessToken, refreshToken } = tokens;
+  await joinSync({ serverUrl, userId, deviceId, accessToken, refreshToken, accountKey, keyGeneration: generation });
 }
 
-/** The devices waiting for a signed-in device to answer their pairing. */
-export async function waitingPairings(account: SyncAccount): Promise<Pairing[]> {
-  const pairings = await listAll<WirePairing>(client(account), '/v2/pairings', 'pairings');
-  return pairings.map(toPairing).filter((p) => p.oldPublic === undefined);
+/**
+ * Set up the account's first device: make the account key, store it on the server wrapped by the
+ * passphrase and by a new recovery key, and join. Returns the recovery key as the user writes it down. Nothing keeps it.
+ */
+export async function createAccountKey(login: Login, passphrase: string): Promise<string> {
+  const accountKey = randomKey();
+  const { body, recoveryKey } = await newKeyBody(login, passphrase, accountKey, 1);
+  await client(login)('/v2/account-key', json('PUT', body));
+  await join(login, accountKey, 1);
+  return recoveryKey;
 }
 
-export async function answerPairing(
-  _account: SyncAccount,
-  _pairing: Pairing,
-): Promise<{ code: string; approve: () => Promise<void> }> {
-  throw new Error(STEP_4);
+/** Show the server the account key, so it lets this device sync, then join. */
+async function proveAndJoin(login: Login, accountKey: Uint8Array, generation: number): Promise<void> {
+  const proof = toBase64(await keyProof(accountKey, generation));
+  await client(login)('/v2/devices/current/key-proof', json('POST', { generation, proof }));
+  await join(login, accountKey, generation);
+}
+
+async function currentKey(login: Login): Promise<WireAccountKey> {
+  const key = await readAccountKey(login);
+  if (!key) throw new AccountError('serverFailed');
+  return key;
+}
+
+const wrapOf = (key: WireAccountKey, kind: WireWrap['kind']) => {
+  const wrap = key.wraps.find((w) => w.kind === kind);
+  if (!wrap) throw new AccountError('serverFailed');
+  return wrap;
+};
+
+/** Join, or join again after a reset, by the account's passphrase. */
+export async function joinByPassphrase(login: Login, passphrase: string): Promise<void> {
+  const key = await currentKey(login);
+  const wire = wrapOf(key, 'passphrase');
+  if (!wire.kdf) throw new AccountError('serverFailed');
+  const wrap = { kdf: { ...wire.kdf, salt: fromBase64(wire.kdf.salt) }, data: fromBase64(wire.data) };
+  let accountKey;
+  try {
+    accountKey = await unwrapWithPassphrase(passphrase, login.userId, key.generation, wrap);
+  } catch (err) {
+    throw err instanceof CryptoError ? new AccountError('wrongPassphrase') : err;
+  }
+  await proveAndJoin(login, accountKey, key.generation);
+}
+
+/** Join, or join again after a reset, by the recovery key as the user typed it. */
+export async function joinByRecoveryKey(login: Login, typed: string): Promise<void> {
+  const key = await currentKey(login);
+  const data = fromBase64(wrapOf(key, 'recovery').data);
+  let accountKey;
+  try {
+    accountKey = await unwrapWithRecoveryKey(decodeRecoveryKey(typed), login.userId, key.generation, data);
+  } catch (err) {
+    throw err instanceof CryptoError ? new AccountError('wrongRecoveryKey') : err;
+  }
+  await proveAndJoin(login, accountKey, key.generation);
+}
+
+/** Replace the passphrase wrap of the account key this device holds. */
+export async function changePassphrase(account: SyncAccount, passphrase: string): Promise<void> {
+  const { accountKey, keyGeneration: generation, userId } = account;
+  const wire = wireWrap('passphrase', await wrapWithPassphrase(passphrase, userId, generation, accountKey));
+  await client(account)(
+    '/v2/account-key/wraps/passphrase',
+    json('PUT', { generation, kdf: wire.kdf, data: wire.data }),
+  );
+}
+
+/** Replace the recovery wrap, so the old recovery key stops opening the account. Returns the new key as the user writes it down. */
+export async function newRecoveryKey(account: SyncAccount): Promise<string> {
+  const { accountKey, keyGeneration: generation, userId } = account;
+  const recoveryKey = randomKey();
+  const data = toBase64(await wrapWithRecoveryKey(recoveryKey, userId, generation, accountKey));
+  await client(account)('/v2/account-key/wraps/recovery', json('PUT', { generation, data }));
+  return encodeRecoveryKey(recoveryKey);
 }
 
 export async function listDevices(account: SyncAccount): Promise<Device[]> {

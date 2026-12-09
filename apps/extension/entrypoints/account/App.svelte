@@ -1,36 +1,39 @@
 <script lang="ts">
   import { liveQuery } from 'dexie';
   import { browser } from 'wxt/browser';
+  import { PASSPHRASE_MAX_LENGTH, PASSPHRASE_MIN_LENGTH } from '@savetab/core/passphrase';
   import {
     accountErrorCode,
+    AccountError,
     accountHasKey,
-    answerPairing,
+    changePassphrase,
     createAccountKey,
+    joinByPassphrase,
     joinByRecoveryKey,
     listDevices,
     logIn,
-    requestPairing,
+    newRecoveryKey,
     revokeDevice,
     signOut,
-    waitingPairings,
     type AccountErrorCode,
     type Device,
-    type Pairing,
   } from '@/lib/account';
   import { syncAccount, syncStatus, type SyncAccount } from '@/lib/db';
   import { shortDate, t } from '@/lib/i18n';
   import type { Login } from '@/lib/sync';
 
-  /** How often the page asks the server for the device list and for devices waiting to pair. */
+  /** How often the page asks the server for the device list. */
   const REFRESH_MS = 3000;
   const OS_NAMES: Record<string, string> = { mac: 'macOS', win: 'Windows', linux: 'Linux', cros: 'ChromeOS', android: 'Android' };
   const ERROR_TEXT = {
     loginFailed: 'syncErrLoginFailed',
+    wrongPassphrase: 'syncErrWrongPassphrase',
     wrongRecoveryKey: 'syncErrWrongRecoveryKey',
-    pairingExpired: 'syncErrPairingExpired',
-    pairingMismatch: 'syncErrPairingMismatch',
+    passphraseLength: 'syncErrPassphraseLength',
+    passphraseMismatch: 'syncErrPassphraseMismatch',
     serverFailed: 'syncErrServerFailed',
   } as const;
+  const LENGTH = { min: PASSPHRASE_MIN_LENGTH, max: PASSPHRASE_MAX_LENGTH };
 
   // null once the database has answered that the device has no account.
   const account = liveQuery(async () => (await syncAccount()) ?? null);
@@ -41,21 +44,26 @@
     deviceName = `${import.meta.env.FIREFOX ? 'Firefox' : 'Chrome'}, ${OS_NAMES[os] ?? os}`;
   });
 
-  /** Logged in to an account that has a key, which this device does not hold yet. */
-  let login = $state<Login>();
+  /** Logged in but not joined: `create` when the account has no key yet, `join` when another device made it. */
+  let login = $state<{ login: Login; step: 'create' | 'join' }>();
+  let unlockWith = $state<'passphrase' | 'recovery'>('passphrase');
+  let passphrase = $state('');
+  let confirmed = $state('');
   let typedKey = $state('');
-  /** The recovery key made on this device. It lives only in this page, so it shows once. */
+  /** A recovery key made on this device. It lives only in this page, so it shows once. */
   let madeKey = $state<string>();
   let copied = $state(false);
-  let awaitingDevice = $state(false);
-  let pairing = $state<{ code: string; confirm: () => Promise<void> }>();
+  /** Joined by the recovery key, so the user may no longer know the passphrase. */
+  let offerPassphrase = $state(false);
+  let changing = $state(false);
+  let passphraseSaved = $state(false);
   let devices = $state<Device[]>([]);
-  let waiting = $state<Pairing[]>([]);
   let busy = $state(false);
   let error = $state<AccountErrorCode>();
 
   async function run(step: () => Promise<void>) {
     error = undefined;
+    passphraseSaved = false;
     busy = true;
     try {
       await step();
@@ -67,48 +75,58 @@
     }
   }
 
+  function clearFields() {
+    passphrase = '';
+    confirmed = '';
+    typedKey = '';
+  }
+
+  /** The passphrase typed twice. */
+  function newPassphrase(): string {
+    if (passphrase !== confirmed) throw new AccountError('passphraseMismatch');
+    return passphrase;
+  }
+
   const signIn = () =>
     run(async () => {
       const made = await logIn(deviceName);
-      if (await accountHasKey(made)) login = made;
-      else madeKey = await createAccountKey(made);
+      login = { login: made, step: (await accountHasKey(made)) ? 'join' : 'create' };
     });
 
-  const join = () =>
+  const create = (target: Login) =>
     run(async () => {
-      await joinByRecoveryKey(login!, typedKey);
+      madeKey = await createAccountKey(target, newPassphrase());
+      copied = false;
       login = undefined;
-      typedKey = '';
+      clearFields();
     });
 
-  const startPairing = () =>
+  const unlock = (target: Login) =>
     run(async () => {
-      awaitingDevice = true;
-      try {
-        const { code, join } = await requestPairing(login!);
-        pairing = {
-          code,
-          confirm: async () => {
-            await join();
-            login = undefined;
-          },
-        };
-      } finally {
-        awaitingDevice = false;
+      if (unlockWith === 'passphrase') {
+        await joinByPassphrase(target, passphrase);
+      } else {
+        await joinByRecoveryKey(target, typedKey);
+        offerPassphrase = true;
       }
+      login = undefined;
+      unlockWith = 'passphrase';
+      clearFields();
     });
 
-  const answer = (current: SyncAccount, request: Pairing) =>
+  const savePassphrase = (current: SyncAccount) =>
     run(async () => {
-      const { code, approve } = await answerPairing(current, request);
-      waiting = waiting.filter((w) => w.id !== request.id);
-      pairing = { code, confirm: approve };
+      await changePassphrase(current, newPassphrase());
+      changing = false;
+      offerPassphrase = false;
+      passphraseSaved = true;
+      clearFields();
     });
 
-  const confirmPairing = () =>
+  const makeRecoveryKey = (current: SyncAccount) =>
     run(async () => {
-      await pairing!.confirm();
-      pairing = undefined;
+      madeKey = await newRecoveryKey(current);
+      copied = false;
     });
 
   async function copyKey() {
@@ -124,7 +142,6 @@
     const load = () => {
       // A failure here shows as the sync status once the next cycle fails the same way.
       void listDevices(current).then((d) => (devices = d), console.warn);
-      void waitingPairings(current).then((w) => (waiting = w), console.warn);
     };
     load();
     const timer = setInterval(load, REFRESH_MS);
@@ -134,13 +151,73 @@
   const time = (ms: number) => new Date(ms).toLocaleString(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
+{#snippet unlockForm(target: Login, cancel?: () => void)}
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      void unlock(target);
+    }}
+  >
+    {#if unlockWith === 'passphrase'}
+      <label class="field">
+        {t('syncPassphrase')}
+        <input type="password" autocomplete="current-password" bind:value={passphrase} />
+      </label>
+    {:else}
+      <label class="field">
+        {t('syncRecoveryKey')}
+        <input type="text" class="recovery-key" autocomplete="off" spellcheck="false" bind:value={typedKey} />
+      </label>
+    {/if}
+    <p class="actions">
+      <button
+        class="button button-primary"
+        type="submit"
+        disabled={busy || (unlockWith === 'passphrase' ? !passphrase : !typedKey.trim())}>{t('syncJoin')}</button
+      >
+      <button
+        class="button"
+        type="button"
+        disabled={busy}
+        onclick={() => {
+          unlockWith = unlockWith === 'passphrase' ? 'recovery' : 'passphrase';
+          error = undefined;
+        }}>{unlockWith === 'passphrase' ? t('syncUseRecoveryKey') : t('syncUsePassphrase')}</button
+      >
+      {#if cancel}<button class="button" type="button" onclick={cancel}>{t('cancel')}</button>{/if}
+    </p>
+  </form>
+{/snippet}
+
+{#snippet passphraseForm(submit: string, onsubmit: () => void, cancel?: () => void)}
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      onsubmit();
+    }}
+  >
+    <label class="field">
+      {t('syncPassphrase')}
+      <input type="password" autocomplete="new-password" bind:value={passphrase} />
+    </label>
+    <label class="field">
+      {t('syncPassphraseConfirm')}
+      <input type="password" autocomplete="new-password" bind:value={confirmed} />
+    </label>
+    <p class="actions">
+      <button class="button button-primary" type="submit" disabled={busy || !passphrase || !confirmed}>{submit}</button>
+      {#if cancel}<button class="button" type="button" onclick={cancel}>{t('cancel')}</button>{/if}
+    </p>
+  </form>
+{/snippet}
+
 <main>
   <header class="page-header">
     <h1 class="page-total">{t('syncTitle')}</h1>
     <nav class="page-nav"><a class="link-button" href={browser.runtime.getURL('/onetab.html')}>{t('backToSavetab')}</a></nav>
   </header>
 
-  {#if error}<p class="notice" role="alert">{t(ERROR_TEXT[error])}</p>{/if}
+  {#if error}<p class="notice" role="alert">{t(ERROR_TEXT[error], LENGTH)}</p>{/if}
 
   {#if $account}
     {#if madeKey}
@@ -157,10 +234,14 @@
     {/if}
 
     <p role="status">
-      {#if !$status}
+      {#if passphraseSaved}
+        {t('syncPassphraseSaved')}
+      {:else if !$status}
         {t('syncStatusNever')}
       {:else if $status.error === 'signedOut'}
         {t('syncStatusSignedOut')}
+      {:else if $status.error === 'rejoin'}
+        {t('syncStatusRejoin')}
       {:else if $status.error === 'unreachable'}
         {t('syncStatusUnreachable', { date: time($status.at) })}
       {:else if $status.error && $status.status}
@@ -173,20 +254,35 @@
     </p>
     <p class="meta">{$account.serverUrl}</p>
 
-    {#if pairing}
-      <section class="notice" aria-label={t('syncPair')}>
-        <p>{t('syncPairCompare')}</p>
-        <p class="pair-code">{pairing.code}</p>
-        <button class="button button-primary" disabled={busy} onclick={confirmPairing}>{t('syncPairMatch')}</button>
-      </section>
-    {:else if waiting.length > 0}
-      <h2 class="section-title">{t('syncWaiting')}</h2>
-      {#each waiting as request (request.id)}
-        <div class="row device">
-          <span>{request.newDeviceName}</span>
-          <button class="button" disabled={busy} onclick={() => answer($account, request)}>{t('syncPair')}</button>
-        </div>
-      {/each}
+    {#if $status?.error === 'rejoin'}
+      {@render unlockForm($account)}
+    {:else}
+      {#if offerPassphrase && !changing}
+        <section class="notice">
+          <p>{t('syncSetPassphraseOffer')}</p>
+          <p class="actions">
+            <button class="button button-primary" onclick={() => (changing = true)}>{t('syncSetPassphrase')}</button>
+            <button class="button" onclick={() => (offerPassphrase = false)}>{t('syncNotNow')}</button>
+          </p>
+        </section>
+      {/if}
+
+      <h2 class="section-title">{t('syncEncryption')}</h2>
+      {#if changing}
+        {@render passphraseForm(
+          t('syncSavePassphrase'),
+          () => savePassphrase($account),
+          () => {
+            changing = false;
+            clearFields();
+          },
+        )}
+      {:else}
+        <p class="actions">
+          <button class="button" disabled={busy} onclick={() => (changing = true)}>{t('syncChangePassphrase')}</button>
+          <button class="button" disabled={busy} onclick={() => makeRecoveryKey($account)}>{t('syncNewRecoveryKey')}</button>
+        </p>
+      {/if}
     {/if}
 
     <h2 class="section-title">{t('syncDevices')}</h2>
@@ -213,36 +309,12 @@
     <p class="actions">
       <button class="button" disabled={busy} onclick={() => run(() => signOut($account))}>{t('syncSignOut')}</button>
     </p>
+  {:else if login?.step === 'create'}
+    <p>{t('syncCreateIntro', LENGTH)}</p>
+    {@render passphraseForm(t('syncCreate'), () => create(login!.login), () => location.reload())}
   {:else if login}
-    {#if pairing}
-      <p>{t('syncPairCompare')}</p>
-      <p class="pair-code">{pairing.code}</p>
-      <p class="actions">
-        <button class="button button-primary" disabled={busy} onclick={confirmPairing}>{t('syncPairMatch')}</button>
-        <button class="button" onclick={() => location.reload()}>{t('cancel')}</button>
-      </p>
-    {:else if awaitingDevice}
-      <p role="status">{t('syncPairWaiting')}</p>
-      <p class="actions"><button class="button" onclick={() => location.reload()}>{t('cancel')}</button></p>
-    {:else}
-      <p>{t('syncJoinIntro')}</p>
-      <form
-        onsubmit={(e) => {
-          e.preventDefault();
-          void join();
-        }}
-      >
-        <label class="field">
-          {t('syncRecoveryKey')}
-          <input type="text" class="recovery-key" autocomplete="off" spellcheck="false" bind:value={typedKey} />
-        </label>
-        <p class="actions">
-          <button class="button button-primary" type="submit" disabled={busy || !typedKey.trim()}>{t('syncJoin')}</button>
-          <button class="button" type="button" disabled={busy} onclick={startPairing}>{t('syncPairStart')}</button>
-          <button class="button" type="button" onclick={() => location.reload()}>{t('cancel')}</button>
-        </p>
-      </form>
-    {/if}
+    <p>{unlockWith === 'passphrase' ? t('syncJoinIntro') : t('syncJoinRecoveryIntro')}</p>
+    {@render unlockForm(login.login, () => location.reload())}
   {:else if $account === null}
     <p>{t('syncIntro')}</p>
     <form

@@ -3,13 +3,14 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { defaultSettings, importAccountKey, MemoryStore, sealOp, storeTabs, updateItem } from '@savetab/core';
+import { defaultSettings, importAccountKey, keyProof, MemoryStore, sealOp, storeTabs, updateItem } from '@savetab/core';
+import { unwrapWithPassphrase } from '@savetab/core/passphrase';
 
 const SERVER_SCRIPT = path.resolve(import.meta.dirname, '../../server/scripts/e2e-server.sh');
 /** Where a login ends. No browser opens it here: the test reads the code from the redirect. */
 const REDIRECT = 'https://savetab-e2e.chromiumapp.org/';
 
-/** What `joinSync` takes, less the account key and its generation. */
+/** A device's login, as `POST /v2/tokens` answers it. */
 export interface Login {
   serverUrl: string;
   userId: string;
@@ -71,6 +72,26 @@ export async function logIn(server: string, deviceName: string): Promise<Login> 
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
   };
+}
+
+/** Read the account key of `login`'s user with `passphrase`, and prove it so the server lets the device sync. */
+export async function unlockAccountKey(login: Login, passphrase: string): Promise<{ accountKey: number[]; generation: number }> {
+  const call = async (path: string, init: RequestInit = {}) => {
+    const headers = { authorization: `Bearer ${login.accessToken}`, 'content-type': 'application/json' };
+    const res = await fetch(`${login.serverUrl}${path}`, { ...init, headers });
+    if (!res.ok) throw new Error(`${path}: status ${res.status}`);
+    return res;
+  };
+  const key = (await (await call('/v2/account-key')).json()) as {
+    generation: number;
+    wraps: { kind: string; kdf?: { alg: 'argon2id'; t: number; m: number; p: number; salt: string }; data: string }[];
+  };
+  const wire = key.wraps.find((w) => w.kind === 'passphrase')!;
+  const wrap = { kdf: { ...wire.kdf!, salt: Buffer.from(wire.kdf!.salt, 'base64') }, data: Buffer.from(wire.data, 'base64') };
+  const accountKey = await unwrapWithPassphrase(passphrase, login.userId, key.generation, wrap);
+  const proof = Buffer.from(await keyProof(accountKey, key.generation)).toString('base64');
+  await call('/v2/devices/current/key-proof', { method: 'POST', body: JSON.stringify({ generation: key.generation, proof }) });
+  return { accountKey: [...accountKey], generation: key.generation };
 }
 
 /**

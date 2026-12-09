@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie';
 import { browser, type Browser } from 'wxt/browser';
 import { BACKUP_ALARM, BACKUP_PERIOD_MINUTES, restoreIfLost, takeBackup } from '@/lib/backup';
-import { db, joinSync, syncAccount } from '@/lib/db';
+import { db, syncAccount } from '@/lib/db';
 import { hostnameOf, sendLink, sendTabs, sendTabTo, toggleExcluded } from '@/lib/capture';
 import { builtTargets, MENU_SEND, rebuildMenus, refreshExcludeItem, refreshSendTo, SEND_TO_PREFIX } from '@/lib/menus';
 import { omniboxSuggestions } from '@/lib/omnibox';
@@ -51,7 +51,7 @@ export default defineBackground(() => {
   // Playwright and WebDriver cannot click the toolbar icon or a context menu, so e2e builds expose their handlers.
   if (import.meta.env.MODE === 'e2e') {
     Object.assign(globalThis, {
-      savetabTest: { sendTabs, onMenuClick, sendTargets: () => builtTargets, joinSync, sync },
+      savetabTest: { sendTabs, onMenuClick, sendTargets: () => builtTargets, sync },
     });
   }
 
