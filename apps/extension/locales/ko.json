@@ -319,10 +319,12 @@
   "syncSavePassphrase": "암호 문구 저장",
   "syncPassphraseSaved": "새 암호 문구를 정했습니다. 다른 기기는 계속 동기화합니다.",
   "syncNewRecoveryKey": "새 복구 키 만들기",
+  "syncReset": "암호화 재설정",
+  "syncResetWarning": "재설정하면 새 암호 문구와 새 복구 키로 새 키를 만들고, 서버에 있는 내용을 이 기기의 목록으로 바꿉니다. 다른 기기는 새 암호 문구를 입력할 때까지 동기화를 멈춥니다. 암호 문구나 복구 키가 유출되었을 수 있을 때 재설정하세요.",
   "syncStatusRejoin": "다른 기기에서 이 계정의 암호화를 재설정했습니다. 다시 동기화하려면 새 암호 문구를 입력하세요.",
   "syncErrWrongPassphrase": "이 암호 문구로는 이 계정을 열 수 없습니다.",
   "syncErrPassphraseLength": "암호 문구는 {min}-{max}자여야 합니다.",
   "syncErrPassphraseMismatch": "두 암호 문구가 다릅니다.",
   "syncErrWrongRecoveryKey": "이 복구 키로는 이 계정을 열 수 없습니다.",
-  "syncErrServerFailed": "서버가 예상과 다르게 응답했습니다. 주소를 확인하고 다시 시도하세요."
+  "syncErrServerFailed": "서버가 예상과 다르게 응답했습니다. 다시 시도하세요."
 }

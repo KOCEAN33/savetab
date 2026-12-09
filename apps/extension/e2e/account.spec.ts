@@ -14,6 +14,7 @@ import {
 } from './sync-fixtures';
 
 const NEW_PASSPHRASE = 'a passphrase set after recovery';
+const RESET_PASSPHRASE = 'the passphrase of the reset key';
 
 const alert = (page: Page) => page.getByRole('alert');
 
@@ -115,6 +116,43 @@ test('a new recovery key opens the account, and the one it replaces does not', a
   await other.getByLabel('Recovery key').fill(made);
   await other.getByRole('button', { name: 'Join' }).click();
   await expect(other.locator('.device')).toHaveText([/^first/, /^second.*This device$/]);
+});
+
+test('a reset sends the other device to rejoin, and the new passphrase brings it back with its list', async ({
+  first,
+  second,
+  server,
+}) => {
+  const { page, recoveryKey } = await createAccount(first, server);
+  await page.getByRole('button', { name: 'I saved it' }).click();
+  const other = await joinAccount(second, server, 'second');
+  await openPages(first.context, ['before']);
+  await sendWindow(first.worker);
+  await expectTabs(second, ['Page before']);
+
+  await page.getByRole('button', { name: 'Reset encryption' }).click();
+  await expect(page.getByText(/Every other device stops syncing until you enter the new passphrase on it/)).toBeVisible();
+  await enterNewPassphrase(page, RESET_PASSPHRASE, 'Reset encryption');
+  const shown = page.locator('.recovery-key');
+  await expect(shown).toHaveText(RECOVERY_KEY, ARGON2);
+  expect(await shown.innerText()).not.toBe(recoveryKey);
+
+  await openPages(second.context, ['offline']);
+  await sendWindow(second.worker);
+  await expect(async () => {
+    await second.worker.evaluate(() => (globalThis as any).savetabTest.sync());
+    await expect(other.getByRole('status')).toHaveText(/reset on another device/, { timeout: 500 });
+  }).toPass({ timeout: 15_000 });
+
+  await other.getByLabel('Passphrase').fill(PASSPHRASE);
+  await other.getByRole('button', { name: 'Join' }).click();
+  await expect(alert(other)).toHaveText('That passphrase does not open this account.', ARGON2);
+  await other.getByLabel('Passphrase').fill(RESET_PASSPHRASE);
+  await other.getByRole('button', { name: 'Join' }).click();
+  await expect(other.getByRole('heading', { name: 'Encryption' })).toBeVisible(ARGON2);
+
+  await expectTabs(second, ['Page offline', 'Page before']);
+  await expectTabs(first, ['Page offline', 'Page before']);
 });
 
 test('removing a device signs it out, and signing out leaves the account', async ({ first, second, server }) => {

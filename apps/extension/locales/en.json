@@ -319,10 +319,12 @@
   "syncSavePassphrase": "Save passphrase",
   "syncPassphraseSaved": "The new passphrase is set. Other devices keep syncing.",
   "syncNewRecoveryKey": "Make a new recovery key",
+  "syncReset": "Reset encryption",
+  "syncResetWarning": "Resetting makes a new key with a new passphrase and recovery key, and replaces what the server holds with this device's list. Every other device stops syncing until you enter the new passphrase on it. Reset when the passphrase or the recovery key may have leaked.",
   "syncStatusRejoin": "The encryption of this account was reset on another device. Enter the new passphrase to sync again.",
   "syncErrWrongPassphrase": "That passphrase does not open this account.",
   "syncErrPassphraseLength": "A passphrase takes {min} to {max} characters.",
   "syncErrPassphraseMismatch": "The two passphrases differ.",
   "syncErrWrongRecoveryKey": "That recovery key does not open this account.",
-  "syncErrServerFailed": "The server did not answer as expected. Check the address and try again."
+  "syncErrServerFailed": "The server did not answer as expected. Try again."
 }

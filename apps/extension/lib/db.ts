@@ -182,6 +182,24 @@ export function joinSync(account: SyncAccount): Promise<void> {
   });
 }
 
+/**
+ * Hold the account key of a reset this device made. The server's log restarts at the snapshot of
+ * `seq`, sealed from this device's records, so the cursor moves there and the skipped ops, which
+ * the reset deleted, are forgotten.
+ */
+export function saveResetKey(accountKey: Uint8Array, keyGeneration: number, seq: number): Promise<void> {
+  return db.transaction('rw', db.meta, async () => {
+    const account = await syncAccount();
+    if (!account) return;
+    await db.meta.bulkPut([
+      { key: 'sync', value: { ...account, accountKey, keyGeneration } },
+      { key: 'syncCursor', value: seq },
+      { key: 'snapshotSeq', value: seq },
+    ]);
+    await db.meta.delete('skippedOps');
+  });
+}
+
 /** Leave the account. The list stays, and the outbox goes on recording for a later join. */
 export async function leaveSync(): Promise<void> {
   await db.meta.bulkDelete(SYNC_STATE);

@@ -227,6 +227,17 @@ export async function syncOnce(): Promise<void> {
   await uploadSnapshot(call, account, key);
 }
 
+/**
+ * Push the outbox, then pull to the end of the log, so the cursor is the log's last seq unless
+ * another device pushes after the pull. A reset seals its snapshot for the seq after it.
+ */
+export async function catchUp(account: SyncAccount): Promise<void> {
+  const call = client(account);
+  const key = await importAccountKey(account.accountKey, account.keyGeneration);
+  await push(call, account, key);
+  await pull(call, account, key);
+}
+
 function syncErrorOf(err: SyncError): 'signedOut' | 'rejoin' | 'failed' {
   if (err.status === 401) return 'signedOut';
   if (err.status === 403 && err.type === '/problems/key-generation') return 'rejoin';

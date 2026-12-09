@@ -13,6 +13,7 @@
     listDevices,
     logIn,
     newRecoveryKey,
+    resetEncryption,
     revokeDevice,
     signOut,
     type AccountErrorCode,
@@ -55,7 +56,8 @@
   let copied = $state(false);
   /** Joined by the recovery key, so the user may no longer know the passphrase. */
   let offerPassphrase = $state(false);
-  let changing = $state(false);
+  /** The joined device's form that is open. */
+  let task = $state<'passphrase' | 'reset'>();
   let passphraseSaved = $state(false);
   let devices = $state<Device[]>([]);
   let busy = $state(false);
@@ -117,11 +119,25 @@
   const savePassphrase = (current: SyncAccount) =>
     run(async () => {
       await changePassphrase(current, newPassphrase());
-      changing = false;
+      task = undefined;
       offerPassphrase = false;
       passphraseSaved = true;
       clearFields();
     });
+
+  const reset = (current: SyncAccount) =>
+    run(async () => {
+      madeKey = await resetEncryption(current, newPassphrase());
+      copied = false;
+      task = undefined;
+      offerPassphrase = false;
+      clearFields();
+    });
+
+  const closeTask = () => {
+    task = undefined;
+    clearFields();
+  };
 
   const makeRecoveryKey = (current: SyncAccount) =>
     run(async () => {
@@ -189,7 +205,7 @@
   </form>
 {/snippet}
 
-{#snippet passphraseForm(submit: string, onsubmit: () => void, cancel?: () => void)}
+{#snippet passphraseForm(submit: string, look: 'button-primary' | 'button-danger', onsubmit: () => void, cancel?: () => void)}
   <form
     onsubmit={(e) => {
       e.preventDefault();
@@ -205,7 +221,7 @@
       <input type="password" autocomplete="new-password" bind:value={confirmed} />
     </label>
     <p class="actions">
-      <button class="button button-primary" type="submit" disabled={busy || !passphrase || !confirmed}>{submit}</button>
+      <button class="button {look}" type="submit" disabled={busy || !passphrase || !confirmed}>{submit}</button>
       {#if cancel}<button class="button" type="button" onclick={cancel}>{t('cancel')}</button>{/if}
     </p>
   </form>
@@ -257,30 +273,27 @@
     {#if $status?.error === 'rejoin'}
       {@render unlockForm($account)}
     {:else}
-      {#if offerPassphrase && !changing}
+      {#if offerPassphrase && !task}
         <section class="notice">
           <p>{t('syncSetPassphraseOffer')}</p>
           <p class="actions">
-            <button class="button button-primary" onclick={() => (changing = true)}>{t('syncSetPassphrase')}</button>
+            <button class="button button-primary" onclick={() => (task = 'passphrase')}>{t('syncSetPassphrase')}</button>
             <button class="button" onclick={() => (offerPassphrase = false)}>{t('syncNotNow')}</button>
           </p>
         </section>
       {/if}
 
       <h2 class="section-title">{t('syncEncryption')}</h2>
-      {#if changing}
-        {@render passphraseForm(
-          t('syncSavePassphrase'),
-          () => savePassphrase($account),
-          () => {
-            changing = false;
-            clearFields();
-          },
-        )}
+      {#if task === 'passphrase'}
+        {@render passphraseForm(t('syncSavePassphrase'), 'button-primary', () => savePassphrase($account), closeTask)}
+      {:else if task === 'reset'}
+        <p>{t('syncResetWarning')}</p>
+        {@render passphraseForm(t('syncReset'), 'button-danger', () => reset($account), closeTask)}
       {:else}
         <p class="actions">
-          <button class="button" disabled={busy} onclick={() => (changing = true)}>{t('syncChangePassphrase')}</button>
+          <button class="button" disabled={busy} onclick={() => (task = 'passphrase')}>{t('syncChangePassphrase')}</button>
           <button class="button" disabled={busy} onclick={() => makeRecoveryKey($account)}>{t('syncNewRecoveryKey')}</button>
+          <button class="button" disabled={busy} onclick={() => (task = 'reset')}>{t('syncReset')}</button>
         </p>
       {/if}
     {/if}
@@ -311,7 +324,7 @@
     </p>
   {:else if login?.step === 'create'}
     <p>{t('syncCreateIntro', LENGTH)}</p>
-    {@render passphraseForm(t('syncCreate'), () => create(login!.login), () => location.reload())}
+    {@render passphraseForm(t('syncCreate'), 'button-primary', () => create(login!.login), () => location.reload())}
   {:else if login}
     <p>{unlockWith === 'passphrase' ? t('syncJoinIntro') : t('syncJoinRecoveryIntro')}</p>
     {@render unlockForm(login.login, () => location.reload())}

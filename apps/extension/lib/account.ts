@@ -3,8 +3,10 @@ import {
   CryptoError,
   decodeRecoveryKey,
   encodeRecoveryKey,
+  importAccountKey,
   keyProof,
   randomKey,
+  sealSnapshot,
   unwrapWithRecoveryKey,
   wrapWithRecoveryKey,
 } from '@savetab/core';
@@ -15,8 +17,8 @@ import {
   type PassphraseKdf,
   type PassphraseWrap,
 } from '@savetab/core/passphrase';
-import { joinSync, leaveSync, syncAccount, type SyncAccount } from './db';
-import { client, fromBase64, listAll, requestTokens, SyncError, toBase64, type Login } from './sync';
+import { joinSync, leaveSync, saveResetKey, snapshotSource, syncAccount, type SyncAccount } from './db';
+import { catchUp, client, fromBase64, listAll, requestTokens, SyncError, toBase64, type Login } from './sync';
 
 export type AccountErrorCode =
   | 'loginFailed'
@@ -223,6 +225,36 @@ export async function newRecoveryKey(account: SyncAccount): Promise<string> {
   const data = toBase64(await wrapWithRecoveryKey(recoveryKey, userId, generation, accountKey));
   await client(account)('/v2/account-key/wraps/recovery', json('PUT', { generation, data }));
   return encodeRecoveryKey(recoveryKey);
+}
+
+/** How many times a reset pulls again after another device's push moved the log's next seq. */
+const RESET_TRIES = 3;
+
+/**
+ * Replace the account key with a new generation whose wraps open with `passphrase` and a new
+ * recovery key, and replace the server's log with a snapshot of this device's list. Every other
+ * device stops syncing until it joins again. Returns the recovery key as the user writes it down.
+ */
+export async function resetEncryption(account: SyncAccount, passphrase: string): Promise<string> {
+  const generation = account.keyGeneration + 1;
+  const accountKey = randomKey();
+  const { body, recoveryKey } = await newKeyBody(account, passphrase, accountKey, generation);
+  const dataKey = await importAccountKey(accountKey, generation);
+  for (let tries = 1; ; tries++) {
+    await catchUp(account);
+    const { seq: cursor, records } = await snapshotSource();
+    // The snapshot is sealed for its seq, which the server takes only as the log's next one.
+    const seq = cursor + 1;
+    const data = toBase64(await sealSnapshot(dataKey, account.userId, seq, records));
+    try {
+      await client(account)('/v2/account-key/reset', json('POST', { ...body, snapshot: { seq, data } }));
+    } catch (err) {
+      if (err instanceof SyncError && err.status === 409 && tries < RESET_TRIES) continue;
+      throw err;
+    }
+    await saveResetKey(accountKey, generation, seq);
+    return recoveryKey;
+  }
 }
 
 export async function listDevices(account: SyncAccount): Promise<Device[]> {

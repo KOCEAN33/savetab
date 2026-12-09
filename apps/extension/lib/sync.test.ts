@@ -17,9 +17,12 @@ import {
   type ItemSource,
   type Op,
   UnsupportedOpError,
+  decodeRecoveryKey,
+  unwrapWithRecoveryKey,
 } from '@savetab/core';
 import { db, joinSync, leaveSync, saveTokens, source, syncAccount, syncStatus, transact, type SyncAccount } from './db';
 import { client, listAll, sync, SyncError, syncOnce } from './sync';
+import { resetEncryption } from './account';
 
 const USER = '0196f1c0-0000-7000-8000-000000000001';
 const SERVER = 'https://sync.example';
@@ -67,6 +70,9 @@ class FakeServer {
   devicePages = new Map<string, { devices: unknown[]; next_page_token?: string }>();
   /** When set, answers every call past login 403 with this problem kind, as the server answers a device that is not keyed. */
   forbidden?: string;
+  /** Ops of another device, sealed: each reset takes the first, logs it as pushed just before the reset, and answers 409. */
+  resetRaces: { id: string; data: Uint8Array }[] = [];
+  resets: { generation: number; wraps: { kind: string; data: string }[]; snapshot: { seq: number; data: string } }[] = [];
   now = () => Date.now();
 
   receive(deviceId: string, id: string, data: Uint8Array): void {
@@ -133,6 +139,20 @@ class FakeServer {
       if (put.seq > this.lastSeq) return problem(400);
       if (this.snapshotRace || (this.snapshot && put.seq <= this.snapshot.seq)) return problem(409);
       this.takeSnapshot(put);
+      return new Response(null, { status: 204 });
+    }
+    if (route === 'POST /v2/account-key/reset') {
+      const race = this.resetRaces.shift();
+      if (race) {
+        this.receive(OTHER_DEVICE, race.id, race.data);
+        return problem(409);
+      }
+      const reset = JSON.parse(text) as FakeServer['resets'][number];
+      // The snapshot is stored only at the log's next seq, which it takes.
+      if (reset.snapshot.seq !== this.lastSeq + 1) return problem(409);
+      this.resets.push(reset);
+      this.lastSeq = reset.snapshot.seq;
+      this.takeSnapshot(reset.snapshot);
       return new Response(null, { status: 204 });
     }
     if (route === 'GET /v2/devices') {
@@ -531,6 +551,62 @@ describe('an account stored before key generations', () => {
     db.close();
     await db.open();
     expect(await syncAccount()).toEqual(account);
+  });
+});
+
+/** An op of another device storing a tab titled `name`, sealed under the account key of GENERATION. */
+async function otherDeviceOp(name: string): Promise<{ id: string; data: Uint8Array }> {
+  const other = new MemoryStore(`other-${name}`);
+  await other.transact((tx) => storeTabs(tx, [tab(name)], settings));
+  const key = await importAccountKey(accountKey, GENERATION);
+  // One op is enough to move the log.
+  const op = other.log.at(-1)!;
+  return { id: op.opId, data: await sealOp(key, USER, op) };
+}
+
+describe('reset encryption', () => {
+  const PASSPHRASE = 'a passphrase after the reset';
+
+  async function joined(): Promise<SyncAccount> {
+    await transact((tx) => storeTabs(tx, [tab('mine')], settings));
+    await joinSync(account);
+    await syncOnce();
+    return (await syncAccount())!;
+  }
+
+  it('seals the list for the seq after the log under the next generation, and pulls again when another device pushed first', async () => {
+    const current = await joined();
+    server.resetRaces = [await otherDeviceOp('theirs')];
+    const recoveryKey = await resetEncryption(current, PASSPHRASE);
+
+    expect(server.resets).toHaveLength(1);
+    const [reset] = server.resets;
+    expect(reset!.generation).toBe(GENERATION + 1);
+    // Three ops of joining, then the other device's one.
+    expect(reset!.snapshot.seq).toBe(5);
+    const stored = (await syncAccount())!;
+    expect(stored.keyGeneration).toBe(GENERATION + 1);
+    const recovery = reset!.wraps.find((w) => w.kind === 'recovery')!;
+    const opened = await unwrapWithRecoveryKey(decodeRecoveryKey(recoveryKey), USER, GENERATION + 1, Buffer.from(recovery.data, 'base64'));
+    expect(opened).toEqual(stored.accountKey);
+    const records = await openSnapshot(
+      await importAccountKey(stored.accountKey, GENERATION + 1),
+      USER,
+      5,
+      Buffer.from(reset!.snapshot.data, 'base64'),
+    );
+    const store = new MemoryStore('snapshot');
+    await store.transact((tx) => mergeRecords(tx, records));
+    expect((await tabTitles(store)).flat().sort()).toEqual(['mine']);
+    expect(await db.meta.get('syncCursor')).toEqual({ key: 'syncCursor', value: 5 });
+  });
+
+  it('gives up after its tries when the log keeps moving, and keeps the key it had', async () => {
+    const current = await joined();
+    server.resetRaces = await Promise.all(['x', 'y', 'z'].map(otherDeviceOp));
+    await expect(resetEncryption(current, PASSPHRASE)).rejects.toMatchObject({ status: 409 });
+    expect(server.resets).toEqual([]);
+    expect((await syncAccount())!.keyGeneration).toBe(GENERATION);
   });
 });
 
