@@ -87,6 +87,32 @@
                 "name": "dexie",
                 "importNames": ["default", "Dexie", "Table", "Collection"],
                 "message": "storage goes through lib/db.ts; only liveQuery may be imported"
+              },
+              {
+                "name": "@savetab/core/passphrase",
+                "message": "Argon2id at 64 MiB runs on the account page only; the background worker and the lib files it imports must not load it"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/apps/extension/lib/account.ts",
+        "**/apps/extension/entrypoints/account/**",
+        "**/apps/extension/e2e/**",
+        "**/apps/extension/e2e-firefox/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "dexie",
+                "importNames": ["default", "Dexie", "Table", "Collection"],
+                "message": "storage goes through lib/db.ts; only liveQuery may be imported"
               }
             ]
           }
@@ -95,7 +121,19 @@
     },
     {
       "files": ["**/apps/extension/lib/db.ts", "**/apps/extension/lib/db-upgrade.test.ts"],
-      "rules": { "no-restricted-imports": "off" }
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@savetab/core/passphrase",
+                "message": "Argon2id at 64 MiB runs on the account page only; the background worker and the lib files it imports must not load it"
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "files": ["**/packages/core/src/mutations.ts"],
