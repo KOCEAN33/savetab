@@ -4,6 +4,7 @@ package bus
 
 import (
 	"context"
+	"encoding/binary"
 	"time"
 
 	"github.com/KOCEAN33/savetab/apps/server/internal/db"
@@ -53,4 +54,22 @@ func (c Caller) RequireKeyed(op string) error {
 func (c Caller) requireGeneration(op string, userGeneration *int32) error {
 	c.UserGeneration = userGeneration
 	return c.RequireKeyed(op)
+}
+
+// syncBlobVersion is the first byte of a sync blob, which a big-endian u32 generation follows
+// (docs/plans/onetab-parity.md P4).
+const syncBlobVersion = 2
+
+// requireBlobGeneration gives an Invalid error for a blob without a sync blob's header, and a
+// KeyGeneration error for one sealed under a generation other than the user's. A device that
+// loaded its key before its own reset sends such blobs after the reset keyed it, and no other
+// device could open them.
+func requireBlobGeneration(op string, blob []byte, userGeneration int32) error {
+	if len(blob) < 5 || blob[0] != syncBlobVersion {
+		return errs.New(errs.Invalid, op, "the data is not a sync blob of this version")
+	}
+	if binary.BigEndian.Uint32(blob[1:5]) != uint32(userGeneration) {
+		return errs.New(errs.KeyGeneration, op, "the data is sealed under another account key generation")
+	}
+	return nil
 }

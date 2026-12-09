@@ -214,10 +214,26 @@ async function uploadSnapshot(call: Call, account: SyncAccount, key: DataKey): P
   await saveSnapshotSeq(seq);
 }
 
-/** One sync cycle: pull and merge, push the outbox, then upload a snapshot when one is due. It rejects when a step fails, and the next cycle repeats that step. */
+const KEY_GENERATION = '/problems/key-generation';
+
+/**
+ * One sync cycle: pull and merge, push the outbox, then upload a snapshot when one is due. It rejects when a step fails, and the next cycle repeats that step.
+ * A reset on a page of this device stores the next key while a cycle may hold the one before, whose blobs the server then refuses 403. The cycle runs again once with the stored key.
+ */
 export async function syncOnce(): Promise<void> {
   const account = await syncAccount();
   if (!account) return;
+  try {
+    await cycle(account);
+  } catch (err) {
+    if (!(err instanceof SyncError && err.status === 403 && err.type === KEY_GENERATION)) throw err;
+    const stored = await syncAccount();
+    if (!stored || stored.keyGeneration === account.keyGeneration) throw err;
+    await cycle(stored);
+  }
+}
+
+async function cycle(account: SyncAccount): Promise<void> {
   const call = client(account);
   const key = await importAccountKey(account.accountKey, account.keyGeneration);
   const serverTime = await pull(call, account, key);
@@ -240,7 +256,7 @@ export async function catchUp(account: SyncAccount): Promise<void> {
 
 function syncErrorOf(err: SyncError): 'signedOut' | 'rejoin' | 'failed' {
   if (err.status === 401) return 'signedOut';
-  if (err.status === 403 && err.type === '/problems/key-generation') return 'rejoin';
+  if (err.status === 403 && err.type === KEY_GENERATION) return 'rejoin';
   return 'failed';
 }
 

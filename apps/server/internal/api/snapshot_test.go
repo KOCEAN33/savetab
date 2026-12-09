@@ -8,9 +8,10 @@ import (
 	"github.com/KOCEAN33/savetab/apps/server/internal/api"
 )
 
+// putSnapshot puts a snapshot whose data is the payload of a blob sealed under m's generation.
 func putSnapshot(t *testing.T, s *server, m member, seq int64, data string) reply {
 	t.Helper()
-	return call(t, s, "PUT", "/v2/snapshot", m.access, api.Snapshot{Seq: seq, Data: []byte(data)})
+	return call(t, s, "PUT", "/v2/snapshot", m.access, api.Snapshot{Seq: seq, Data: sealedAt(m.generation, data)})
 }
 
 func TestSnapshotReplacesTheOpsItHolds(t *testing.T) {
@@ -26,7 +27,7 @@ func TestSnapshotReplacesTheOpsItHolds(t *testing.T) {
 
 	wantStatus(t, "snapshot through the second op", putSnapshot(t, s, m, ops[1].Seq, "through 2"), http.StatusNoContent)
 	got := readJSON[api.Snapshot](t, must(t, "read", call(t, s, "GET", "/v2/snapshot", m.another(t, s, "second").access, nil), http.StatusOK))
-	if got.Seq != ops[1].Seq || string(got.Data) != "through 2" {
+	if got.Seq != ops[1].Seq || string(got.Data) != string(sealedAt(1, "through 2")) {
 		t.Errorf("read seq %d %q, want seq %d %q", got.Seq, got.Data, ops[1].Seq, "through 2")
 	}
 
@@ -54,11 +55,11 @@ func TestSnapshotSeqMustBeInsideTheLogAndAfterTheStoredOne(t *testing.T) {
 	must(t, "seq of the second op", putSnapshot(t, s, m, ops[1].Seq, "through 2"), http.StatusNoContent)
 	wantProblem(t, "the same seq again", putSnapshot(t, s, m, ops[1].Seq, "same"), http.StatusConflict)
 	wantProblem(t, "an earlier seq", putSnapshot(t, s, m, ops[0].Seq, "older"), http.StatusConflict)
-	if got := readJSON[api.Snapshot](t, must(t, "read", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusOK)); got.Seq != ops[1].Seq || string(got.Data) != "through 2" {
+	if got := readJSON[api.Snapshot](t, must(t, "read", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusOK)); got.Seq != ops[1].Seq || string(got.Data) != string(sealedAt(1, "through 2")) {
 		t.Errorf("after refused puts read seq %d %q, want seq %d %q", got.Seq, got.Data, ops[1].Seq, "through 2")
 	}
 	wantStatus(t, "the last seq", putSnapshot(t, s, m, last, "through 3"), http.StatusNoContent)
-	if got := readJSON[api.Snapshot](t, must(t, "read", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusOK)); got.Seq != last || string(got.Data) != "through 3" {
+	if got := readJSON[api.Snapshot](t, must(t, "read", call(t, s, "GET", "/v2/snapshot", m.access, nil), http.StatusOK)); got.Seq != last || string(got.Data) != string(sealedAt(1, "through 3")) {
 		t.Errorf("read seq %d %q, want seq %d %q", got.Seq, got.Data, last, "through 3")
 	}
 }

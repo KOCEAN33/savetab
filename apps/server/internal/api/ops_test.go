@@ -16,9 +16,14 @@ type opIn struct {
 	Data []byte `json:"data"`
 }
 
+// pushOps pushes ops whose data is the payload of a blob sealed under m's generation.
 func pushOps(t *testing.T, s *server, m member, ops ...opIn) reply {
 	t.Helper()
-	return call(t, s, "POST", "/v2/ops", m.access, map[string]any{"ops": ops})
+	sealed := make([]opIn, len(ops))
+	for i, op := range ops {
+		sealed[i] = opIn{op.ID, sealedAt(m.generation, string(op.Data))}
+	}
+	return call(t, s, "POST", "/v2/ops", m.access, map[string]any{"ops": sealed})
 }
 
 func listOps(t *testing.T, s *server, m member, query string) api.OpList {
@@ -62,7 +67,7 @@ func TestPushedOpsAreListedOldestFirstWithTheirDevice(t *testing.T) {
 	}
 	for i, w := range want {
 		g := got.Ops[i]
-		if g.Id.String() != w.id || g.DeviceId.String() != w.device || string(g.Data) != w.data {
+		if g.Id.String() != w.id || g.DeviceId.String() != w.device || string(g.Data) != string(sealedAt(1, w.data)) {
 			t.Errorf("op %d = %+v, want id %s device %s data %q", i, g, w.id, w.device, w.data)
 		}
 		if i > 0 && g.Seq <= got.Ops[i-1].Seq {
@@ -91,7 +96,7 @@ func TestRepeatedOpIDIsSkippedAndThePushSucceeds(t *testing.T) {
 	wantStatus(t, "push repeating an op id", pushOps(t, s, m, opIn{one, []byte("one again")}, opIn{two, []byte("two")}), http.StatusOK)
 
 	got := listOps(t, s, m, "").Ops
-	if len(got) != 2 || got[0].Id.String() != one || string(got[0].Data) != "one" || got[1].Id.String() != two || string(got[1].Data) != "two" {
+	if len(got) != 2 || got[0].Id.String() != one || string(got[0].Data) != string(sealedAt(1, "one")) || got[1].Id.String() != two || string(got[1].Data) != string(sealedAt(1, "two")) {
 		t.Errorf("listed %+v, want %q once, then %q", got, "one", "two")
 	}
 }
@@ -104,10 +109,10 @@ func TestOneUsersOpsAreNotListedToAnother(t *testing.T) {
 	must(t, "push mine", pushOps(t, s, mine, opIn{id, []byte("mine")}), http.StatusOK)
 	must(t, "push theirs with the same op id", pushOps(t, s, theirs, opIn{id, []byte("theirs")}), http.StatusOK)
 
-	if got := listOps(t, s, theirs, "").Ops; len(got) != 1 || string(got[0].Data) != "theirs" {
+	if got := listOps(t, s, theirs, "").Ops; len(got) != 1 || string(got[0].Data) != string(sealedAt(1, "theirs")) {
 		t.Errorf("the other user listed %+v, want only their own op", got)
 	}
-	if got := listOps(t, s, mine, "").Ops; len(got) != 1 || string(got[0].Data) != "mine" {
+	if got := listOps(t, s, mine, "").Ops; len(got) != 1 || string(got[0].Data) != string(sealedAt(1, "mine")) {
 		t.Errorf("the first user listed %+v, want only their own op", got)
 	}
 }
@@ -159,6 +164,35 @@ func TestOpsPageSizeDefaultsTo500AndIsLoweredTo500(t *testing.T) {
 		if len(got.Ops) != 500 || !got.More {
 			t.Errorf("%q: %d ops, more %v, want 500 and more", query, len(got.Ops), got.More)
 		}
+	}
+}
+
+// A device that loaded its key before its own reset still seals under the old generation after
+// the reset keyed it at the new one.
+func TestABlobOfAnotherGenerationIsRefusedFromAKeyedDeviceAndStoresNothing(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	a := newMember(t, s)
+	pushMany(t, s, a, 1)
+	next := listOps(t, s, a, "").Ops[0].Seq + 1
+	must(t, "reset to generation 2", resetAccountKey(t, s, a, resetBody(2, next, sealedBytes(32, 'n'), 'n', "new")), http.StatusNoContent)
+	a.generation = 2
+	must(t, "push under generation 2", pushOps(t, s, a, opIn{uuid.NewString(), []byte("current")}), http.StatusOK)
+
+	old := opIn{uuid.NewString(), sealedAt(1, "old")}
+	wantProblemOf(t, "push under generation 1", call(t, s, "POST", "/v2/ops", a.access, map[string]any{"ops": []opIn{{uuid.NewString(), sealedAt(2, "with it")}, old}}), http.StatusForbidden, "key-generation")
+	for name, data := range map[string][]byte{"version 1": append([]byte{1}, sealedAt(2, "x")[1:]...), "a short header": {2, 0, 0, 2}} {
+		wantProblem(t, "push of "+name, call(t, s, "POST", "/v2/ops", a.access, map[string]any{"ops": []opIn{{uuid.NewString(), data}}}), http.StatusBadRequest)
+	}
+	rest := listOps(t, s, a, fmt.Sprintf("?after=%d", next)).Ops
+	if len(rest) != 1 || string(rest[0].Data) != string(sealedAt(2, "current")) {
+		t.Fatalf("after refused pushes listed %+v, want only the op under generation 2", rest)
+	}
+
+	wantProblemOf(t, "snapshot under generation 1", call(t, s, "PUT", "/v2/snapshot", a.access, api.Snapshot{Seq: rest[0].Seq, Data: sealedAt(1, "old")}), http.StatusForbidden, "key-generation")
+	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", a.access, nil), http.StatusOK))
+	if snap.Seq != next || string(snap.Data) != "new" {
+		t.Errorf("after a refused snapshot read seq %d %q, want the reset's %d %q", snap.Seq, snap.Data, next, "new")
 	}
 }
 

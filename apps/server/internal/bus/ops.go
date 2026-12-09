@@ -27,7 +27,8 @@ type StoredOp struct {
 
 // PushOps adds the ops to the caller's log in the given order. An op id the user already
 // pushed is skipped, so a device can retry a push whose answer it lost. A caller whose
-// generation is no longer the user's gives a KeyGeneration error.
+// generation is no longer the user's, or an op sealed under another generation, gives a
+// KeyGeneration error, and an op that is not a sync blob an Invalid one.
 func (b *Bus) PushOps(ctx context.Context, c Caller, ops []NewOp) error {
 	ids := make([]uuid.UUID, 0, len(ops))
 	ciphertexts := make([][]byte, 0, len(ops))
@@ -50,6 +51,11 @@ func (b *Bus) PushOps(ctx context.Context, c Caller, ops []NewOp) error {
 		}
 		if err := c.requireGeneration("push ops", user.KeyGeneration); err != nil {
 			return err
+		}
+		for _, blob := range ciphertexts {
+			if err := requireBlobGeneration("push ops", blob, *user.KeyGeneration); err != nil {
+				return err
+			}
 		}
 		inserted, err := q.InsertOps(ctx, db.InsertOpsParams{
 			UserID: c.UserID, DeviceID: c.DeviceID, FirstSeq: user.NextSeq, OpIDs: ids, Ciphertexts: ciphertexts,

@@ -16,7 +16,8 @@ type Snapshot struct {
 }
 
 // PutSnapshot replaces the caller's user's snapshot and deletes the ops it covers. A caller
-// whose generation is no longer the user's gives a KeyGeneration error, a seq at or above the
+// whose generation is no longer the user's, or a snapshot sealed under another generation,
+// gives a KeyGeneration error, a snapshot that is not a sync blob or a seq at or above the
 // log's next seq is Invalid, and one at or below the stored snapshot's seq is a Conflict.
 func (b *Bus) PutSnapshot(ctx context.Context, c Caller, snap Snapshot) error {
 	userID := c.UserID
@@ -28,6 +29,9 @@ func (b *Bus) PutSnapshot(ctx context.Context, c Caller, snap Snapshot) error {
 			return err
 		}
 		if err := c.requireGeneration("put snapshot", user.KeyGeneration); err != nil {
+			return err
+		}
+		if err := requireBlobGeneration("put snapshot", snap.Ciphertext, *user.KeyGeneration); err != nil {
 			return err
 		}
 		if snap.Seq >= user.NextSeq {

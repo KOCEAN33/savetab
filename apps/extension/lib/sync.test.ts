@@ -20,7 +20,18 @@ import {
   decodeRecoveryKey,
   unwrapWithRecoveryKey,
 } from '@savetab/core';
-import { db, joinSync, leaveSync, saveTokens, source, syncAccount, syncStatus, transact, type SyncAccount } from './db';
+import {
+  db,
+  joinSync,
+  leaveSync,
+  saveResetKey,
+  saveTokens,
+  source,
+  syncAccount,
+  syncStatus,
+  transact,
+  type SyncAccount,
+} from './db';
 import { client, listAll, sync, SyncError, syncOnce } from './sync';
 import { resetEncryption } from './account';
 
@@ -73,6 +84,10 @@ class FakeServer {
   /** Ops of another device, sealed: each reset takes the first, logs it as pushed just before the reset, and answers 409. */
   resetRaces: { id: string; data: Uint8Array }[] = [];
   resets: { generation: number; wraps: { kind: string; data: string }[]; snapshot: { seq: number; data: string } }[] = [];
+  /** The user's account key generation. A pushed op sealed under another one answers 403, as the server answers it. */
+  generation = GENERATION;
+  /** Runs once, inside the next GET /v2/ops, before the server answers it. */
+  duringPull?: () => Promise<void>;
   now = () => Date.now();
 
   receive(deviceId: string, id: string, data: Uint8Array): void {
@@ -110,6 +125,9 @@ class FakeServer {
     if (new Headers(init.headers).get('authorization') !== `Bearer ${this.accessToken}`) return problem(401);
     if (this.forbidden) return problem(403, this.forbidden);
     if (route === 'GET /v2/ops') {
+      const during = this.duringPull;
+      this.duringPull = undefined;
+      await during?.();
       const after = Number(url.searchParams.get('after') ?? 0);
       if (this.snapshot && after < this.snapshot.seq) return problem(409);
       const rest = this.log.filter((row) => row.seq > after);
@@ -127,6 +145,9 @@ class FakeServer {
     }
     if (route === 'POST /v2/ops') {
       if (this.pushStatus !== 200) return problem(this.pushStatus);
+      const pushed = JSON.parse(text).ops as { data: string }[];
+      const sealedUnder = (data: string) => Buffer.from(data, 'base64').readUInt32BE(1);
+      if (pushed.some((op) => sealedUnder(op.data) !== this.generation)) return problem(403, 'key-generation');
       for (const op of JSON.parse(text).ops) this.receive(SELF_DEVICE, op.id, Buffer.from(op.data, 'base64'));
       return Response.json({ server_time: rfc3339(this.now()) });
     }
@@ -151,6 +172,7 @@ class FakeServer {
       // The snapshot is stored only at the log's next seq, which it takes.
       if (reset.snapshot.seq !== this.lastSeq + 1) return problem(409);
       this.resets.push(reset);
+      this.generation = reset.generation;
       this.lastSeq = reset.snapshot.seq;
       this.takeSnapshot(reset.snapshot);
       return new Response(null, { status: 204 });
@@ -599,6 +621,27 @@ describe('reset encryption', () => {
     await store.transact((tx) => mergeRecords(tx, records));
     expect((await tabTitles(store)).flat().sort()).toEqual(['mine']);
     expect(await db.meta.get('syncCursor')).toEqual({ key: 'syncCursor', value: 5 });
+  });
+
+  it('pushes an edit under the new generation when its cycle loaded the key before the reset stored the next one', async () => {
+    await joined();
+    const nextKey = randomKey();
+    server.duringPull = async () => {
+      // The reset's page stores the next key and the server keys this device at it, then the list changes.
+      server.generation = GENERATION + 1;
+      await saveResetKey(nextKey, GENERATION + 1, server.lastSeq);
+      await transact((tx) => storeTabs(tx, [tab('after the reset')], settings));
+    };
+    const before = server.lastSeq;
+    await sync();
+
+    expect(await syncStatus()).toEqual({ at: expect.any(Number) });
+    expect(await db.outbox.count()).toBe(0);
+    const key = await importAccountKey(nextKey, GENERATION + 1);
+    const store = new MemoryStore('after the reset');
+    const rows = server.log.filter((row) => row.seq > before);
+    await store.applyRemote(await Promise.all(rows.map((row) => openOp(key, USER, row.id, Buffer.from(row.data, 'base64')))));
+    expect(await tabTitles(store)).toEqual([['after the reset']]);
   });
 
   it('gives up after its tries when the log keeps moving, and keeps the key it had', async () => {

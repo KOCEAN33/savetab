@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -345,6 +346,9 @@ func createTokens(t *testing.T, s *server, body any) reply {
 type member struct {
 	subject, user, device, access, refresh string
 	proof                                  []byte
+	// generation is the account key generation the device proved, which its pushOps and
+	// putSnapshot seal under.
+	generation int32
 }
 
 func signIn(t *testing.T, s *server, subject, deviceName string) member {
@@ -367,6 +371,7 @@ func newMember(t *testing.T, s *server) member {
 	m := newSignedIn(t, s)
 	m.proof = randomBytes(t, 32)
 	must(t, "store the first account key", putAccountKey(t, s, m, firstAccountKey(m.proof, 'a')), http.StatusNoContent)
+	m.generation = 1
 	return m
 }
 
@@ -384,6 +389,7 @@ func (m member) another(t *testing.T, s *server, deviceName string) member {
 	t.Helper()
 	d := m.anotherSignedIn(t, s, deviceName)
 	must(t, "prove the account key", proveKey(t, s, d, 1, d.proof), http.StatusNoContent)
+	d.generation = 1
 	return d
 }
 
@@ -476,6 +482,12 @@ func bodyLimit(t *testing.T, op *openapi3.Operation) (int, bool) {
 
 // sealedBytes stands in for a ciphertext of n bytes.
 func sealedBytes(n int, fill byte) []byte { return bytes.Repeat([]byte{fill}, n) }
+
+// sealedAt stands in for a sync blob sealed under generation: the header of docs/plans/onetab-parity.md
+// P4, then payload in place of the nonce and ciphertext.
+func sealedAt(generation int32, payload string) []byte {
+	return append(binary.BigEndian.AppendUint32([]byte{2}, uint32(generation)), payload...)
+}
 
 func sha256Of(s string) []byte {
 	h := sha256.Sum256([]byte(s))

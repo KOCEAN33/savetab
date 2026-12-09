@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"testing"
 
@@ -63,11 +64,12 @@ func newKeyedUser(t *testing.T, b *bus.Bus, store *db.Store) keyedUser {
 	return u
 }
 
+// push pushes n ops sealed under the caller's generation.
 func push(t *testing.T, b *bus.Bus, c bus.Caller, n int) {
 	t.Helper()
 	ops := make([]bus.NewOp, n)
 	for i := range ops {
-		ops[i] = bus.NewOp{ID: uuid.New(), Ciphertext: []byte("op")}
+		ops[i] = bus.NewOp{ID: uuid.New(), Ciphertext: binary.BigEndian.AppendUint32([]byte{2}, uint32(*c.DeviceGeneration))}
 	}
 	if err := b.PushOps(context.Background(), c, ops); err != nil {
 		t.Fatal(err)

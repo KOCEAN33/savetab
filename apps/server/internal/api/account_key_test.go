@@ -77,6 +77,7 @@ func TestStoringTheFirstAccountKeyMakesTheCallerKeyed(t *testing.T) {
 	op := opIn{uuid.NewString(), []byte("x")}
 	wantProblemOf(t, "push before any key", pushOps(t, s, m, op), http.StatusForbidden, "key-generation")
 	must(t, "store", putAccountKey(t, s, m, firstAccountKey(sealedBytes(32, 'p'), 'a')), http.StatusNoContent)
+	m.generation = 1
 	wantStatus(t, "push after storing the key", pushOps(t, s, m, op), http.StatusOK)
 }
 
@@ -94,6 +95,7 @@ func TestKeyProofMarksTheDeviceKeyedOnlyForTheCurrentGenerationsProof(t *testing
 	wantProblemOf(t, "push after refused proofs", pushOps(t, s, d, op), http.StatusForbidden, "key-generation")
 
 	wantStatus(t, "the right proof", proveKey(t, s, d, 1, owner.proof), http.StatusNoContent)
+	d.generation = 1
 	wantStatus(t, "push after the proof", pushOps(t, s, d, op), http.StatusOK)
 }
 
@@ -206,8 +208,9 @@ func TestResetLeavesOnlyTheNewSnapshotAndCutsOffTheOtherDevices(t *testing.T) {
 	}
 	wantProblemOf(t, "the old proof", proveKey(t, s, b, 1, a.proof), http.StatusForbidden, "key-proof")
 	wantStatus(t, "the new proof", proveKey(t, s, b, 2, newProof), http.StatusNoContent)
+	b.generation = 2
 	must(t, "push after the new proof", pushOps(t, s, b, op), http.StatusOK)
-	if rest := listOps(t, s, a, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(rest) != 1 || rest[0].Seq != snap.Seq+1 || string(rest[0].Data) != "after" {
+	if rest := listOps(t, s, a, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(rest) != 1 || rest[0].Seq != snap.Seq+1 || string(rest[0].Data) != string(sealedAt(2, "after")) {
 		t.Errorf("after the reset's seq listed %+v, want the one op pushed after at seq %d", rest, snap.Seq+1)
 	}
 }
@@ -252,7 +255,7 @@ func TestResetForASeqThatIsNotTheLogsNextChangesNothing(t *testing.T) {
 		t.Errorf("after refused resets read generation %d, want 1", got.Generation)
 	}
 	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", b.access, nil), http.StatusOK))
-	if snap.Seq != ops[1].Seq || string(snap.Data) != "old" {
+	if snap.Seq != ops[1].Seq || string(snap.Data) != string(sealedAt(1, "old")) {
 		t.Errorf("read the snapshot at seq %d %q, want the old one at %d %q", snap.Seq, snap.Data, ops[1].Seq, "old")
 	}
 	if got := listOps(t, s, b, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(got) != 1 || got[0].Seq != ops[2].Seq {

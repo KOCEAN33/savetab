@@ -112,7 +112,10 @@ paths:
       x-savetab-access: keyed
       tags: [ops]
       summary: Append ops to the caller's log.
-      description: An op whose id the log already holds is skipped, so a retried push succeeds.
+      description: >-
+        An op whose id the log already holds is skipped, so a retried push succeeds. An op whose
+        data is not a sync blob answers 400, and one sealed under a generation other than the
+        user's current one answers 403 `/problems/key-generation`; either stores no op of the push.
       x-body-limit-bytes: 8388608
       requestBody:
         required: true
@@ -258,7 +261,10 @@ paths:
       x-savetab-access: keyed
       tags: [snapshot]
       summary: Replace the caller's snapshot with one of a later seq.
-      description: A seq past the end of the log answers 400. A seq not after the stored snapshot's answers 409.
+      description: >-
+        A seq past the end of the log, or data that is not a sync blob, answers 400. Data sealed
+        under a generation other than the user's current one answers 403 `/problems/key-generation`.
+        A seq not after the stored snapshot's answers 409.
       x-body-limit-bytes: 67108864
       requestBody:
         required: true
