@@ -29,6 +29,14 @@ export default defineConfig({
     ],
     optional_permissions: [...(mode === 'e2e' ? [] : ['bookmarks']), ...(browser === 'firefox' ? [] : ['readingList'])],
     omnibox: { keyword: '11' },
+    // Each browser's default extension-page policy plus 'wasm-unsafe-eval', which the account page's
+    // Argon2id (hash-wasm) needs.
+    content_security_policy: {
+      extension_pages:
+        browser === 'firefox'
+          ? "script-src 'self' 'wasm-unsafe-eval'; upgrade-insecure-requests;"
+          : "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';",
+    },
     ...(browser !== 'firefox' && process.env.SAVETAB_SELF_DISTRIBUTED === '1' ? { key: CHROME_KEY } : {}),
     action: { default_title: 'savetab', ...(browser === 'firefox' ? { default_area: 'navbar' } : {}) },
     commands: {

@@ -1,4 +1,14 @@
-import { importDataKey, MAX_SKEW_MS, openOp, openSnapshot, sealOp, sealSnapshot, type RemoteOp } from '@savetab/core';
+import {
+  CryptoError,
+  importAccountKey,
+  MAX_SKEW_MS,
+  openOp,
+  openSnapshot,
+  sealOp,
+  sealSnapshot,
+  type DataKey,
+  type RemoteOp,
+} from '@savetab/core';
 import {
   dropOutbox,
   mergePulled,
@@ -42,8 +52,8 @@ interface PulledOp {
 }
 
 type Tokens = Pick<SyncAccount, 'accessToken' | 'refreshToken'>;
-/** What a call needs to reach the server as one device. A device that has logged in but not joined has no data key yet. */
-export type Login = Omit<SyncAccount, 'dataKey'>;
+/** What a call needs to reach the server as one device. A device that has logged in but not joined has no account key yet. */
+export type Login = Omit<SyncAccount, 'accountKey' | 'keyGeneration'>;
 
 export const toBase64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
 export const fromBase64 = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
@@ -124,7 +134,7 @@ export async function listAll<T>(call: Call, path: string, field: string): Promi
 }
 
 /** Read the server's snapshot, merge it, and return its `seq`, where the pull goes on. */
-async function readSnapshot(call: Call, account: SyncAccount, key: CryptoKey): Promise<number> {
+async function readSnapshot(call: Call, account: SyncAccount, key: DataKey): Promise<number> {
   const { seq, data } = await call<{ seq: number; data: string }>('/v2/snapshot');
   await mergeSnapshot(await openSnapshot(key, account.userId, seq, fromBase64(data)), seq);
   return seq;
@@ -134,7 +144,7 @@ async function readSnapshot(call: Call, account: SyncAccount, key: CryptoKey): P
  * Pull and merge every op after the cursor. Returns the server's time in ms. When the server has
  * dropped ops above the cursor, which it answers 409, the snapshot that covers them is merged first.
  */
-async function pull(call: Call, account: SyncAccount, key: CryptoKey): Promise<number> {
+async function pull(call: Call, account: SyncAccount, key: DataKey): Promise<number> {
   let after = await syncCursor();
   for (;;) {
     let page: Page;
@@ -146,14 +156,24 @@ async function pull(call: Call, account: SyncAccount, key: CryptoKey): Promise<n
       continue;
     }
     const remote: RemoteOp[] = [];
+    const skipped: number[] = [];
     for (const row of page.ops) {
       if (row.device_id === account.deviceId) continue;
-      remote.push({ op: await openOp(key, account.userId, row.id, fromBase64(row.data)), receivedAt: Date.parse(row.received_at) });
+      let op;
+      try {
+        op = await openOp(key, account.userId, row.id, fromBase64(row.data));
+      } catch (err) {
+        // An op that does not open would hold every op behind it, on every cycle, on every device.
+        if (!(err instanceof CryptoError)) throw err;
+        skipped.push(row.seq);
+        continue;
+      }
+      remote.push({ op, receivedAt: Date.parse(row.received_at) });
     }
     const last = page.ops.at(-1);
     if (last) {
       after = last.seq;
-      await mergePulled(remote, after);
+      await mergePulled(remote, after, skipped);
     }
     if (!page.more) return Date.parse(page.server_time);
   }
@@ -161,7 +181,7 @@ async function pull(call: Call, account: SyncAccount, key: CryptoKey): Promise<n
 
 // Ceiling: one op whose blob passes the server's 8 MiB limit is refused on every push and holds
 // the outbox behind it. Split such a field or raise the limit if notes ever grow that large.
-async function push(call: Call, account: SyncAccount, key: CryptoKey): Promise<void> {
+async function push(call: Call, account: SyncAccount, key: DataKey): Promise<void> {
   for (;;) {
     const ops: { id: string; data: string }[] = [];
     let bytes = 0;
@@ -181,7 +201,7 @@ async function push(call: Call, account: SyncAccount, key: CryptoKey): Promise<v
 
 // Ceiling: a snapshot is one JSON body of every record, and the server takes 64 MiB. Each device
 // also counts from the last snapshot it saw itself, so two devices can upload the same one.
-async function uploadSnapshot(call: Call, account: SyncAccount, key: CryptoKey): Promise<void> {
+async function uploadSnapshot(call: Call, account: SyncAccount, key: DataKey): Promise<void> {
   if ((await syncCursor()) - (await snapshotSeq()) < SNAPSHOT_OPS) return;
   const { seq, records } = await snapshotSource();
   const data = toBase64(await sealSnapshot(key, account.userId, seq, records));
@@ -199,12 +219,18 @@ export async function syncOnce(): Promise<void> {
   const account = await syncAccount();
   if (!account) return;
   const call = client(account);
-  const key = await importDataKey(account.dataKey);
+  const key = await importAccountKey(account.accountKey, account.keyGeneration);
   const serverTime = await pull(call, account, key);
   // Every device skips an op whose clock runs this far ahead of the server's (`mergeRemote`).
   if (Date.now() > serverTime + MAX_SKEW_MS) return;
   await push(call, account, key);
   await uploadSnapshot(call, account, key);
+}
+
+function syncErrorOf(err: SyncError): 'signedOut' | 'rejoin' | 'failed' {
+  if (err.status === 401) return 'signedOut';
+  if (err.status === 403 && err.type === '/problems/key-generation') return 'rejoin';
+  return 'failed';
 }
 
 let running: Promise<void> | undefined;
@@ -226,7 +252,7 @@ export function sync(): Promise<void> {
         console.warn('sync failed', err);
         const at = Date.now();
         if (err instanceof SyncError) {
-          return saveSyncStatus({ at, error: err.status === 401 ? 'signedOut' : 'failed', status: err.status });
+          return saveSyncStatus({ at, error: syncErrorOf(err), status: err.status });
         }
         // fetch rejects with a TypeError when the request got no answer.
         return saveSyncStatus({ at, error: err instanceof TypeError ? 'unreachable' : 'failed' });

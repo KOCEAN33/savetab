@@ -12,7 +12,7 @@ const test = base.extend<{ dataKey: number[] }>({
 
 async function join(p: Profile, server: string, dataKey: number[], deviceName: string): Promise<void> {
   await p.worker.evaluate(
-    ({ account, key }) => (globalThis as any).savetabTest.joinSync({ ...account, dataKey: new Uint8Array(key) }),
+    ({ account, key }) => (globalThis as any).savetabTest.joinSync({ ...account, accountKey: new Uint8Array(key), keyGeneration: 1 }),
     { account: await logIn(server, deviceName), key: dataKey },
   );
 }
@@ -41,7 +41,7 @@ test('a device that joins uploads the tabs it already holds', async ({ first, se
 test('a device that joins after a snapshot reads the list from it', async ({ first, second, server, dataKey }) => {
   await join(first, server, dataKey, 'first');
   const third = await logIn(server, 'third');
-  await pushOps(third, dataKey, 'Page old', 5000);
+  await pushOps(third, dataKey, 1, 'Page old', 5000);
 
   await expectTabs(first, ['Page old']);
   await expect.poll(() => snapshotSeq(third)).toBeGreaterThanOrEqual(5000);

@@ -66,6 +66,7 @@ describe('Dexie adapter', () => {
     await mergePulled(
       other.log.map((op) => ({ op, receivedAt: Date.now() })),
       500,
+      [],
     );
     expect((await db.items.get(g))?.title).toBe('n499');
     expect(await syncCursor()).toBe(500);

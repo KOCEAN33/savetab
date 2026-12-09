@@ -10,14 +10,12 @@ import {
   randomKey,
   sealOp,
   sealSnapshot,
-  unwrapWithPassphrase,
   unwrapWithRecoveryKey,
-  wrapWithPassphrase,
   wrapWithRecoveryKey,
   type ItemRecord,
   type Op,
-  type PassphraseKdf,
 } from '../src';
+import { PassphraseLengthError, unwrapWithPassphrase, wrapWithPassphrase, type PassphraseKdf } from '../src/passphrase';
 
 // The expected blobs, keys, and proof below come from the formats in docs/plans/passphrase-keys.md,
 // computed with Node's crypto module (OpenSSL's HKDF, AES-GCM, and Argon2id), not with this code.
@@ -292,12 +290,20 @@ describe('passphrase wrap', () => {
     ).rejects.toThrow(CryptoError);
   });
 
-  it('takes 12 to 1024 characters after NFKC', { timeout: SLOW }, async () => {
-    await expect(wrapWithPassphrase('a'.repeat(11), USER, GENERATION, ACCOUNT_KEY)).rejects.toThrow(CryptoError);
-    await expect(wrapWithPassphrase('a'.repeat(1025), USER, GENERATION, ACCOUNT_KEY)).rejects.toThrow(CryptoError);
+  it('takes 12 to 1024 code points after NFKC and refuses others with PassphraseLengthError', { timeout: SLOW }, async () => {
+    await expect(wrapWithPassphrase('a'.repeat(11), USER, GENERATION, ACCOUNT_KEY)).rejects.toThrow(
+      PassphraseLengthError,
+    );
+    await expect(wrapWithPassphrase('a'.repeat(1025), USER, GENERATION, ACCOUNT_KEY)).rejects.toThrow(
+      PassphraseLengthError,
+    );
     await expect(
       unwrapWithPassphrase('a'.repeat(11), USER, GENERATION, { kdf: KDF, data: PASSPHRASE_WRAP }),
-    ).rejects.toThrow(CryptoError);
+    ).rejects.toThrow(PassphraseLengthError);
+    // 11 emoji are 22 UTF-16 code units but 11 code points.
+    await expect(wrapWithPassphrase('😀'.repeat(11), USER, GENERATION, ACCOUNT_KEY)).rejects.toThrow(
+      PassphraseLengthError,
+    );
     // U+FB03 is one character that NFKC turns into 'ffi', so 10 typed characters count as 12.
     const shortTyped = 'abcdefghi\u{FB03}';
     expect(

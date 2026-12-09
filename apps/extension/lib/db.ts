@@ -84,6 +84,22 @@ class SavetabDb extends Dexie {
 
 export const db = new SavetabDb();
 
+/** The `meta` keys of the joined account's sync state. Leaving deletes them all. */
+const SYNC_STATE = ['sync', 'syncCursor', 'syncStatus', 'snapshotSeq', 'skippedOps'];
+
+// An account joined before the account key had generations holds a data key no server accepts.
+// Leaving it keeps every list record; the user joins again on the account page. A ready handler
+// reaches the database only through its `vip` handle, and is sticky so a reopened database runs it too.
+db.on(
+  'ready',
+  async (vip) => {
+    const meta = vip.table<{ key: string; value: unknown }, string>('meta');
+    const account = (await meta.get('sync'))?.value as Partial<SyncAccount> | undefined;
+    if (account && account.keyGeneration === undefined) await meta.bulkDelete(SYNC_STATE);
+  },
+  true,
+);
+
 function sourceOf(items: Table<StoredRecord, string>): ItemSource {
   return {
     get: (id) => items.get(id),
@@ -140,8 +156,9 @@ export interface SyncAccount {
   deviceId: string;
   accessToken: string;
   refreshToken: string;
-  /** The raw data key. It stays readable because pairing hands it to a new device. */
-  dataKey: Uint8Array;
+  /** The raw account key of generation `keyGeneration`. Sync derives its data key on each cycle. */
+  accountKey: Uint8Array;
+  keyGeneration: number;
 }
 
 export async function syncAccount(): Promise<SyncAccount | undefined> {
@@ -161,22 +178,23 @@ export function joinSync(account: SyncAccount): Promise<void> {
       { key: 'sync', value: account },
       { key: 'syncCursor', value: 0 },
     ]);
-    await db.meta.bulkDelete(['syncStatus', 'snapshotSeq']);
+    await db.meta.bulkDelete(['syncStatus', 'snapshotSeq', 'skippedOps']);
   });
 }
 
 /** Leave the account. The list stays, and the outbox goes on recording for a later join. */
 export async function leaveSync(): Promise<void> {
-  await db.meta.bulkDelete(['sync', 'syncCursor', 'syncStatus', 'snapshotSeq']);
+  await db.meta.bulkDelete(SYNC_STATE);
 }
 
 /**
- * How the last sync cycle ended. `signedOut` means the server refused this device's tokens, and
+ * How the last sync cycle ended. `signedOut` means the server refused this device's tokens,
+ * `rejoin` that the account key moved to a generation this device does not hold, and
  * `unreachable` that no server answered. `status` is the HTTP status of the answer that failed the cycle.
  */
 export interface SyncStatus {
   at: number;
-  error?: 'signedOut' | 'unreachable' | 'failed';
+  error?: 'signedOut' | 'rejoin' | 'unreachable' | 'failed';
   status?: number;
 }
 
@@ -206,11 +224,17 @@ export async function syncCursor(): Promise<number> {
   return ((await db.meta.get('syncCursor'))?.value as number | undefined) ?? 0;
 }
 
-/** Merge pulled ops and move the cursor past them in one transaction, so a failed merge is pulled again. */
-export function mergePulled(remote: RemoteOp[], cursor: number): Promise<void> {
+/**
+ * Merge pulled ops and move the cursor past them in one transaction, so a failed merge is pulled again.
+ * `skipped` are the `seq`s of pulled ops that did not open, appended to `skippedOps`.
+ */
+export function mergePulled(remote: RemoteOp[], cursor: number, skipped: number[]): Promise<void> {
   return db.transaction('rw', db.items, db.outbox, db.meta, async () => {
     await transact((tx) => mergeRemote(tx, remote));
     await db.meta.put({ key: 'syncCursor', value: cursor });
+    if (skipped.length === 0) return;
+    const earlier = ((await db.meta.get('skippedOps'))?.value as number[] | undefined) ?? [];
+    await db.meta.put({ key: 'skippedOps', value: [...earlier, ...skipped] });
   });
 }
 

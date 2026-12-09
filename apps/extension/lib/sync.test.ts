@@ -1,9 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  CryptoError,
   defaultSettings,
-  importDataKey,
+  importAccountKey,
   liveChildren,
   MAX_SKEW_MS,
   MemoryStore,
@@ -17,6 +16,7 @@ import {
   updateItem,
   type ItemSource,
   type Op,
+  UnsupportedOpError,
 } from '@savetab/core';
 import { db, joinSync, leaveSync, saveTokens, source, syncAccount, syncStatus, transact, type SyncAccount } from './db';
 import { client, listAll, sync, SyncError, syncOnce } from './sync';
@@ -25,12 +25,12 @@ const USER = '0196f1c0-0000-7000-8000-000000000001';
 const SERVER = 'https://sync.example';
 const OTHER_DEVICE = '0196f1c0-0000-7000-8000-0000000000d2';
 const SELF_DEVICE = '0196f1c0-0000-7000-8000-0000000000d1';
+const GENERATION = 3;
 
 const KINDS: Record<number, string> = { 400: 'invalid', 401: 'unauthenticated', 404: 'not-found', 409: 'conflict', 500: 'internal' };
 
 /** An RFC 9457 problem as the /v2 contract writes it. */
-function problem(status: number): Response {
-  const kind = KINDS[status] ?? 'internal';
+function problem(status: number, kind = KINDS[status] ?? 'internal'): Response {
   return new Response(JSON.stringify({ type: `/problems/${kind}`, title: kind, status, trace_id: 'trace-1' }), {
     status,
     headers: { 'content-type': 'application/problem+json' },
@@ -65,6 +65,8 @@ class FakeServer {
   snapshotStatus?: number;
   /** Pages of GET /v2/devices, keyed by the page_token that asks for them ('' for the first). */
   devicePages = new Map<string, { devices: unknown[]; next_page_token?: string }>();
+  /** When set, answers every call past login 403 with this problem kind, as the server answers a device that is not keyed. */
+  forbidden?: string;
   now = () => Date.now();
 
   receive(deviceId: string, id: string, data: Uint8Array): void {
@@ -100,6 +102,7 @@ class FakeServer {
       });
     }
     if (new Headers(init.headers).get('authorization') !== `Bearer ${this.accessToken}`) return problem(401);
+    if (this.forbidden) return problem(403, this.forbidden);
     if (route === 'GET /v2/ops') {
       const after = Number(url.searchParams.get('after') ?? 0);
       if (this.snapshot && after < this.snapshot.seq) return problem(409);
@@ -158,7 +161,7 @@ class FakeServer {
 }
 
 let server: FakeServer;
-let dataKey: Uint8Array;
+let accountKey: Uint8Array;
 let account: SyncAccount;
 
 beforeEach(async () => {
@@ -166,14 +169,15 @@ beforeEach(async () => {
   await db.open();
   server = new FakeServer();
   vi.stubGlobal('fetch', server.fetch);
-  dataKey = randomKey();
+  accountKey = randomKey();
   account = {
     serverUrl: SERVER,
     userId: USER,
     deviceId: 'dev-self',
     accessToken: 'access-1',
     refreshToken: 'refresh-1',
-    dataKey,
+    accountKey,
+    keyGeneration: GENERATION,
   };
 });
 
@@ -181,7 +185,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 /** What a second device holds after it opens and merges everything on the server. */
 async function replica(): Promise<MemoryStore> {
-  const key = await importDataKey(dataKey);
+  const key = await importAccountKey(accountKey, GENERATION);
   const store = new MemoryStore('replica');
   const ops = await Promise.all(server.log.map((row) => openOp(key, USER, row.id, Buffer.from(row.data, 'base64'))));
   await store.applyRemote(ops);
@@ -196,10 +200,10 @@ async function tabTitles(src: ItemSource): Promise<string[][]> {
 }
 
 /** Another device of the same user stores tabs and pushes them. */
-async function otherDeviceStores(names: string[], key = dataKey): Promise<void> {
+async function otherDeviceStores(names: string[], key = accountKey): Promise<void> {
   const other = new MemoryStore(`other-${names.join('')}`);
   await other.transact((tx) => storeTabs(tx, names.map(tab), settings));
-  const sealing = await importDataKey(key);
+  const sealing = await importAccountKey(key, GENERATION);
   for (const op of other.log) server.receive(OTHER_DEVICE, op.opId, await sealOp(sealing, USER, op));
 }
 
@@ -280,12 +284,34 @@ describe('sync cycle', () => {
     await expect(syncOnce()).rejects.toThrow(SyncError);
   });
 
-  it('stops at an op that does not open and asks for it again next cycle', async () => {
+  it('passes an op that does not open, records its seq in skippedOps, and merges the ops around it', async () => {
     await joinSync(account);
+    await otherDeviceStores(['before']);
+    const first = server.lastSeq + 1;
     await otherDeviceStores(['x'], randomKey());
-    await expect(syncOnce()).rejects.toThrow(CryptoError);
-    await expect(syncOnce()).rejects.toThrow(CryptoError);
+    const unreadable = Array.from({ length: server.lastSeq - first + 1 }, (_, i) => first + i);
+    await otherDeviceStores(['after']);
+    await syncOnce();
+    expect(await tabTitles(source)).toEqual([['after'], ['before']]);
+    expect((await db.meta.get('skippedOps'))?.value).toEqual(unreadable);
+    expect((await db.meta.get('syncCursor'))?.value).toBe(server.lastSeq);
+
+    await syncOnce();
+    expect(server.calls.filter((c) => c.call.startsWith('GET /v2/ops')).at(-1)?.call).toBe(
+      `GET /v2/ops?after=${server.lastSeq}`,
+    );
+  });
+
+  it('stops at an op from a newer format and asks for it again next cycle', async () => {
+    await joinSync(account);
+    const other = new MemoryStore('newer');
+    await other.transact((tx) => storeTabs(tx, [tab('x')], settings));
+    const sealing = await importAccountKey(accountKey, GENERATION);
+    for (const op of other.log) server.receive(OTHER_DEVICE, op.opId, await sealOp(sealing, USER, { ...op, v: 99 }));
+    await expect(syncOnce()).rejects.toThrow(UnsupportedOpError);
+    await expect(syncOnce()).rejects.toThrow(UnsupportedOpError);
     expect(await tabTitles(source)).toEqual([]);
+    expect(await db.meta.get('skippedOps')).toBeUndefined();
     expect(server.calls.map((c) => c.call).filter((c) => c.startsWith('GET /v2/ops'))).toEqual([
       'GET /v2/ops?after=0',
       'GET /v2/ops?after=0',
@@ -332,7 +358,7 @@ async function otherDevicePushes(count: number): Promise<void> {
   const other = new MemoryStore('other');
   const g = (await other.transact((tx) => storeTabs(tx, [tab('a')], settings)))!;
   while (other.log.length < count) await other.transact((tx) => updateItem(tx, g, { title: `n${other.log.length}` }));
-  const sealing = await importDataKey(dataKey);
+  const sealing = await importAccountKey(accountKey, GENERATION);
   for (const op of other.log) server.receive(OTHER_DEVICE, op.opId, await sealOp(sealing, USER, op));
 }
 
@@ -340,7 +366,7 @@ async function otherDevicePushes(count: number): Promise<void> {
 async function otherDeviceSnapshots(names: string[]): Promise<void> {
   const other = new MemoryStore('other-snapshot');
   await other.transact((tx) => storeTabs(tx, names.map(tab), settings));
-  const sealing = await importDataKey(dataKey);
+  const sealing = await importAccountKey(accountKey, GENERATION);
   for (const op of other.log) server.receive(OTHER_DEVICE, op.opId, await sealOp(sealing, USER, op));
   const data = await sealSnapshot(sealing, USER, server.lastSeq, other.all());
   server.takeSnapshot({ seq: server.lastSeq, data: Buffer.from(data).toString('base64') });
@@ -366,7 +392,7 @@ describe('snapshots', () => {
     expect(server.snapshotPuts().length).toBe(1);
     expect(server.snapshot?.seq).toBe(5000);
 
-    const key = await importDataKey(dataKey);
+    const key = await importAccountKey(accountKey, GENERATION);
     const reader = new MemoryStore('reader');
     const records = await openSnapshot(key, USER, 5000, Buffer.from(server.snapshot!.data, 'base64'));
     await reader.transact((tx) => mergeRecords(tx, records));
@@ -485,6 +511,29 @@ describe('joinSync', () => {
   });
 });
 
+describe('an account stored before key generations', () => {
+  it('is left when the database opens, and every list record stays', async () => {
+    await transact((tx) => storeTabs(tx, [tab('a')], settings));
+    const { accountKey: _key, keyGeneration: _generation, ...login } = account;
+    await db.meta.bulkPut([
+      { key: 'sync', value: { ...login, dataKey: randomKey() } },
+      { key: 'syncCursor', value: 7 },
+    ]);
+    db.close();
+    await db.open();
+    expect(await syncAccount()).toBeUndefined();
+    expect(await db.meta.get('syncCursor')).toBeUndefined();
+    expect(await tabTitles(source)).toEqual([['a']]);
+  });
+
+  it('keeps an account that has a key generation when the database opens', async () => {
+    await joinSync(account);
+    db.close();
+    await db.open();
+    expect(await syncAccount()).toEqual(account);
+  });
+});
+
 describe('sync status', () => {
   it('records the time of a cycle that succeeded, with no error', async () => {
     await joinSync(account);
@@ -502,6 +551,20 @@ describe('sync status', () => {
     await joinSync({ ...account, accessToken: 'stale', refreshToken: 'stale' });
     await sync();
     expect((await syncStatus())?.error).toBe('signedOut');
+  });
+
+  it('records rejoin when the server answers 403 /problems/key-generation', async () => {
+    await joinSync(account);
+    server.forbidden = 'key-generation';
+    await sync();
+    expect((await syncStatus())?.error).toBe('rejoin');
+  });
+
+  it('records failed for a 403 of another problem type', async () => {
+    await joinSync(account);
+    server.forbidden = 'forbidden';
+    await sync();
+    expect(await syncStatus()).toMatchObject({ error: 'failed', status: 403 });
   });
 
   it('records failed when a push is answered 500', async () => {

@@ -3,13 +3,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { defaultSettings, importDataKey, MemoryStore, sealOp, storeTabs, updateItem } from '@savetab/core';
+import { defaultSettings, importAccountKey, MemoryStore, sealOp, storeTabs, updateItem } from '@savetab/core';
 
 const SERVER_SCRIPT = path.resolve(import.meta.dirname, '../../server/scripts/e2e-server.sh');
 /** Where a login ends. No browser opens it here: the test reads the code from the redirect. */
 const REDIRECT = 'https://savetab-e2e.chromiumapp.org/';
 
-/** What `joinSync` takes, less the data key. */
+/** What `joinSync` takes, less the account key and its generation. */
 export interface Login {
   serverUrl: string;
   userId: string;
@@ -74,15 +74,21 @@ export async function logIn(server: string, deviceName: string): Promise<Login> 
 }
 
 /**
- * Push `count` ops as the device of `login`: one group with one tab titled `title`, then renames
- * of that group.
+ * Push `count` ops as the device of `login`, sealed under `accountKey` at `generation`: one group
+ * with one tab titled `title`, then renames of that group.
  */
-export async function pushOps(login: Login, dataKey: number[], title: string, count: number): Promise<void> {
+export async function pushOps(
+  login: Login,
+  accountKey: number[],
+  generation: number,
+  title: string,
+  count: number,
+): Promise<void> {
   const store = new MemoryStore('e2e');
   const tab = { url: 'https://pushed.example/', title, favIconUrl: '' };
   const group = (await store.transact((tx) => storeTabs(tx, [tab], { ...defaultSettings, id: 'settings' })))!;
   while (store.log.length < count) await store.transact((tx) => updateItem(tx, group, { title: `n${store.log.length}` }));
-  const key = await importDataKey(new Uint8Array(dataKey));
+  const key = await importAccountKey(new Uint8Array(accountKey), generation);
   for (let at = 0; at < count; at += 500) {
     const ops = await Promise.all(
       store.log.slice(at, at + 500).map(async (op) => ({

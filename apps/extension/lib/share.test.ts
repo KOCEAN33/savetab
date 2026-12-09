@@ -57,7 +57,8 @@ async function joinedGroup(): Promise<Group> {
     deviceId: 'dev-self',
     accessToken: 'access-1',
     refreshToken: 'refresh-1',
-    dataKey: new Uint8Array(32),
+    accountKey: new Uint8Array(32),
+    keyGeneration: 1,
   });
   return current(id);
 }

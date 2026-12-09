@@ -1,11 +1,11 @@
-import { argon2id } from 'hash-wasm';
 import type { ItemRecord, Op } from './model';
 import type { ShareContent } from './textio';
 
 /**
- * Client-side encryption for sync, on WebCrypto and hash-wasm's Argon2id. The key hierarchy and the
- * formats are in docs/plans/passphrase-keys.md. The server stores what these functions seal and can
- * open none of it.
+ * Client-side encryption for sync, on WebCrypto. The key hierarchy and the formats are in
+ * docs/plans/passphrase-keys.md. The server stores what these functions seal and can open none of it.
+ * The passphrase wrap lives in ./passphrase, a package entry of its own, so the background bundle
+ * never loads Argon2id.
  */
 
 /** A blob, key, passphrase, or recovery text that does not open: damaged, made for another user or generation, or wrong. */
@@ -21,7 +21,7 @@ const BLOB_VERSION = 2;
 /** Share blobs keep the first format, `0x01 | nonce | ciphertext and tag`: their key never changes generation. */
 const SHARE_VERSION = 1;
 const NONCE_BYTES = 12;
-const KEY_BYTES = 32;
+export const KEY_BYTES = 32;
 
 const utf8 = (text: string): Bytes => new TextEncoder().encode(text);
 
@@ -172,7 +172,28 @@ type WrapKind = 'passphrase' | 'recovery';
 const wrapAad = (userId: string, generation: number, kind: WrapKind) =>
   `savetab-wrap-v2|${userId}|${generation}|${kind}`;
 
-const recoveryKek = async (recoveryKey: Uint8Array) => aesKey(await hkdf(recoveryKey, 'savetab-kek-recovery-v2'));
+/** Seals the account key under the raw key-encryption key `kek`, the wrap format both kinds share. */
+export async function sealWrap(
+  kek: Uint8Array,
+  kind: WrapKind,
+  userId: string,
+  generation: number,
+  accountKey: Uint8Array,
+): Promise<Bytes> {
+  return seal(await aesKey(kek), header(generation), wrapAad(userId, generation, kind), accountKey);
+}
+
+export async function openWrap(
+  kek: Uint8Array,
+  kind: WrapKind,
+  userId: string,
+  generation: number,
+  blob: Uint8Array,
+): Promise<Bytes> {
+  return open(await aesKey(kek), header(generation), wrapAad(userId, generation, kind), blob);
+}
+
+const recoveryKek = (recoveryKey: Uint8Array) => hkdf(recoveryKey, 'savetab-kek-recovery-v2');
 
 /** The account key as the server stores it, readable with the recovery key. */
 export async function wrapWithRecoveryKey(
@@ -181,7 +202,7 @@ export async function wrapWithRecoveryKey(
   generation: number,
   accountKey: Uint8Array,
 ): Promise<Bytes> {
-  return seal(await recoveryKek(recoveryKey), header(generation), wrapAad(userId, generation, 'recovery'), accountKey);
+  return sealWrap(await recoveryKek(recoveryKey), 'recovery', userId, generation, accountKey);
 }
 
 export async function unwrapWithRecoveryKey(
@@ -190,78 +211,7 @@ export async function unwrapWithRecoveryKey(
   generation: number,
   blob: Uint8Array,
 ): Promise<Bytes> {
-  return open(await recoveryKek(recoveryKey), header(generation), wrapAad(userId, generation, 'recovery'), blob);
-}
-
-/** The Argon2id settings of a passphrase wrap, stored beside it. */
-export interface PassphraseKdf {
-  alg: 'argon2id';
-  t: number;
-  /** KiB */
-  m: number;
-  p: number;
-  salt: Uint8Array;
-}
-
-export interface PassphraseWrap {
-  kdf: PassphraseKdf;
-  data: Uint8Array;
-}
-
-/** RFC 9106's second recommended setting. Unwrapping refuses any other, so a server cannot weaken or inflate the work. */
-const ARGON2 = { t: 3, m: 65536, p: 4 } as const;
-const SALT_BYTES = 16;
-const PASSPHRASE_MIN = 12;
-const PASSPHRASE_MAX = 1024;
-
-async function passphraseKek(passphrase: string, kdf: PassphraseKdf): Promise<CryptoKey> {
-  const sameSettings = kdf.alg === 'argon2id' && kdf.t === ARGON2.t && kdf.m === ARGON2.m && kdf.p === ARGON2.p;
-  if (!sameSettings || kdf.salt.length !== SALT_BYTES) throw new CryptoError();
-  // Characters are counted as code points.
-  const normalized = passphrase.normalize('NFKC');
-  const length = [...normalized].length;
-  if (length < PASSPHRASE_MIN || length > PASSPHRASE_MAX) throw new CryptoError();
-  const kek = await argon2id({
-    password: utf8(normalized),
-    salt: kdf.salt,
-    iterations: kdf.t,
-    memorySize: kdf.m,
-    parallelism: kdf.p,
-    hashLength: KEY_BYTES,
-    outputType: 'binary',
-  });
-  return aesKey(kek);
-}
-
-/** The account key as the server stores it, readable with the passphrase. Runs Argon2id at 64 MiB: call it from a page, not the background. */
-export async function wrapWithPassphrase(
-  passphrase: string,
-  userId: string,
-  generation: number,
-  accountKey: Uint8Array,
-): Promise<PassphraseWrap> {
-  const kdf: PassphraseKdf = { alg: 'argon2id', ...ARGON2, salt: crypto.getRandomValues(new Uint8Array(SALT_BYTES)) };
-  const data = await seal(
-    await passphraseKek(passphrase, kdf),
-    header(generation),
-    wrapAad(userId, generation, 'passphrase'),
-    accountKey,
-  );
-  return { kdf, data };
-}
-
-export async function unwrapWithPassphrase(
-  passphrase: string,
-  userId: string,
-  generation: number,
-  wrap: PassphraseWrap,
-): Promise<Bytes> {
-  return open(
-    await passphraseKek(passphrase, wrap.kdf),
-    header(generation),
-    wrapAad(userId, generation, 'passphrase'),
-    wrap.data,
-  );
+  return openWrap(await recoveryKek(recoveryKey), 'recovery', userId, generation, blob);
 }
 
 const SHARE_AAD = 'savetab-share-v1';

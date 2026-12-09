@@ -17,7 +17,7 @@ async function join(ff: Firefox, server: string, dataKey: number[], deviceName: 
     async (account: object, key: number[]) => {
       const bg = (await browser.runtime.getBackgroundPage()) as any;
       // The key is built in the background's realm, where the sync code runs its type checks.
-      await bg.savetabTest.joinSync({ ...account, dataKey: new bg.Uint8Array(key) });
+      await bg.savetabTest.joinSync({ ...account, accountKey: new bg.Uint8Array(key), keyGeneration: 1 });
     },
     await logIn(server, deviceName),
     dataKey,
@@ -52,7 +52,7 @@ test('a device that joins after a snapshot reads the list from it', async ({ ff:
   await join(first, server, dataKey, 'first');
   await first.driver.get(`${EXT}/onetab.html`);
   const third = await logIn(server, 'third');
-  await pushOps(third, dataKey, 'Page old', 5000);
+  await pushOps(third, dataKey, 1, 'Page old', 5000);
 
   await expectTabs(first, ['Page old']);
   await expect.poll(() => snapshotSeq(third)).toBeGreaterThanOrEqual(5000);
