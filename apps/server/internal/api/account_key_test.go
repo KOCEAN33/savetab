@@ -11,10 +11,12 @@ import (
 	"github.com/KOCEAN33/savetab/apps/server/internal/api"
 )
 
-func resetBody(generation int32, proof []byte, fill byte, snapshot string) api.ResetAccountKeyRequest {
-	body := api.ResetAccountKeyRequest{Generation: generation, Wraps: wrapPair(fill), Proof: proof}
-	body.Snapshot.Data = []byte(snapshot)
-	return body
+// resetBody is a reset to generation whose snapshot is sealed for seq.
+func resetBody(generation int32, seq int64, proof []byte, fill byte, snapshot string) api.ResetAccountKeyRequest {
+	return api.ResetAccountKeyRequest{
+		Generation: generation, Wraps: wrapPair(fill), Proof: proof,
+		Snapshot: api.Snapshot{Seq: seq, Data: []byte(snapshot)},
+	}
 }
 
 func resetAccountKey(t *testing.T, s *server, m member, body any) reply {
@@ -174,9 +176,10 @@ func TestResetLeavesOnlyTheNewSnapshotAndCutsOffTheOtherDevices(t *testing.T) {
 	must(t, "snapshot through the last op", putSnapshot(t, s, a, ops[2].Seq, "old"), http.StatusNoContent)
 
 	newProof := sealedBytes(32, 'n')
-	wantProblem(t, "generation 1", resetAccountKey(t, s, a, resetBody(1, newProof, 'n', "new")), http.StatusConflict)
-	wantProblem(t, "generation 3", resetAccountKey(t, s, a, resetBody(3, newProof, 'n', "new")), http.StatusConflict)
-	wantStatus(t, "reset to generation 2", resetAccountKey(t, s, a, resetBody(2, newProof, 'n', "new")), http.StatusNoContent)
+	next := ops[2].Seq + 1
+	wantProblem(t, "generation 1", resetAccountKey(t, s, a, resetBody(1, next, newProof, 'n', "new")), http.StatusConflict)
+	wantProblem(t, "generation 3", resetAccountKey(t, s, a, resetBody(3, next, newProof, 'n', "new")), http.StatusConflict)
+	wantStatus(t, "reset to generation 2", resetAccountKey(t, s, a, resetBody(2, next, newProof, 'n', "new")), http.StatusNoContent)
 
 	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", a.access, nil), http.StatusOK))
 	if snap.Seq != ops[2].Seq+1 || string(snap.Data) != "new" {
@@ -215,11 +218,11 @@ func TestResetOfAUserWithoutOpsSendsEveryOtherDeviceToItsSnapshot(t *testing.T) 
 	a := newMember(t, s)
 	b := a.another(t, s, "second")
 	newProof := sealedBytes(32, 'n')
-	must(t, "reset", resetAccountKey(t, s, a, resetBody(2, newProof, 'n', "new")), http.StatusNoContent)
+	must(t, "reset", resetAccountKey(t, s, a, resetBody(2, 1, newProof, 'n', "new")), http.StatusNoContent)
 
 	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", a.access, nil), http.StatusOK))
-	if snap.Seq < 1 || string(snap.Data) != "new" {
-		t.Errorf("read the snapshot at seq %d %q, want the reset's at a seq of 1 or more", snap.Seq, snap.Data)
+	if snap.Seq != 1 || string(snap.Data) != "new" {
+		t.Errorf("read the snapshot at seq %d %q, want the reset's at seq 1 %q", snap.Seq, snap.Data, "new")
 	}
 	must(t, "the new proof", proveKey(t, s, b, 2, newProof), http.StatusNoContent)
 	wantProblem(t, "the other device lists ops from the start", call(t, s, "GET", "/v2/ops", b.access, nil), http.StatusConflict)
@@ -228,13 +231,43 @@ func TestResetOfAUserWithoutOpsSendsEveryOtherDeviceToItsSnapshot(t *testing.T) 
 	}
 }
 
+func TestResetForASeqThatIsNotTheLogsNextChangesNothing(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	a := newMember(t, s)
+	b := a.another(t, s, "second")
+	pushMany(t, s, b, 3)
+	ops := listOps(t, s, a, "").Ops
+	if len(ops) != 3 {
+		t.Fatalf("listed %d ops, want 3", len(ops))
+	}
+	must(t, "snapshot through the second op", putSnapshot(t, s, a, ops[1].Seq, "old"), http.StatusNoContent)
+
+	newProof := sealedBytes(32, 'n')
+	for name, seq := range map[string]int64{"the last op's": ops[2].Seq, "one past the next": ops[2].Seq + 2} {
+		wantProblem(t, "reset at "+name+" seq", resetAccountKey(t, s, a, resetBody(2, seq, newProof, 'n', "new")), http.StatusConflict)
+	}
+
+	if got := readAccountKey(t, s, b); got.Generation != 1 {
+		t.Errorf("after refused resets read generation %d, want 1", got.Generation)
+	}
+	snap := readJSON[api.Snapshot](t, must(t, "read the snapshot", call(t, s, "GET", "/v2/snapshot", b.access, nil), http.StatusOK))
+	if snap.Seq != ops[1].Seq || string(snap.Data) != "old" {
+		t.Errorf("read the snapshot at seq %d %q, want the old one at %d %q", snap.Seq, snap.Data, ops[1].Seq, "old")
+	}
+	if got := listOps(t, s, b, fmt.Sprintf("?after=%d", snap.Seq)).Ops; len(got) != 1 || got[0].Seq != ops[2].Seq {
+		t.Errorf("after the old snapshot listed %+v, want the op at seq %d", got, ops[2].Seq)
+	}
+	wantStatus(t, "reset at the next seq", resetAccountKey(t, s, a, resetBody(2, ops[2].Seq+1, newProof, 'n', "new")), http.StatusNoContent)
+}
+
 func TestResetByADeviceThatIsNotKeyedIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
 	a := newMember(t, s)
 	pushMany(t, s, a, 1)
 	b := a.anotherSignedIn(t, s, "second")
-	wantProblemOf(t, "reset", resetAccountKey(t, s, b, resetBody(2, sealedBytes(32, 'n'), 'n', "new")), http.StatusForbidden, "key-generation")
+	wantProblemOf(t, "reset", resetAccountKey(t, s, b, resetBody(2, 2, sealedBytes(32, 'n'), 'n', "new")), http.StatusForbidden, "key-generation")
 	if got := readAccountKey(t, s, a); got.Generation != 1 {
 		t.Errorf("after a refused reset read generation %d, want 1", got.Generation)
 	}

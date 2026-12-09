@@ -67,7 +67,7 @@ func (h *Handlers) ResetAccountKey(ctx context.Context, req ResetAccountKeyReque
 	if err != nil {
 		return nil, err
 	}
-	key.Snapshot = req.Body.Snapshot.Data
+	key.Snapshot, key.SnapshotSeq = req.Body.Snapshot.Data, req.Body.Snapshot.Seq
 	if err := h.bus.ResetAccountKey(ctx, callerOf(ctx), key); err != nil {
 		return nil, err
 	}

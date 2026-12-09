@@ -21,7 +21,7 @@ func validBodies() map[string]any {
 		"putAccountKey":     firstAccountKey(sealedBytes(32, 'x'), 'x'),
 		"proveDeviceKey":    api.KeyProof{Generation: 1, Proof: sealedBytes(32, 'x')},
 		"putAccountKeyWrap": api.PutWrapRequest{Generation: 1, Data: sealedBytes(65, 'x')},
-		"resetAccountKey":   resetBody(2, sealedBytes(32, 'x'), 'x', "s"),
+		"resetAccountKey":   resetBody(2, 1, sealedBytes(32, 'x'), 'x', "s"),
 	}
 }
 

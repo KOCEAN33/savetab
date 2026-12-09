@@ -34,12 +34,13 @@ type AccountKey struct {
 }
 
 // NewAccountKey is a generation a device made: its wraps, the key proof, and for a reset the
-// snapshot sealed under it.
+// snapshot sealed under it for the seq SnapshotSeq.
 type NewAccountKey struct {
-	Generation int32
-	Wraps      []Wrap
-	Proof      []byte
-	Snapshot   []byte
+	Generation  int32
+	Wraps       []Wrap
+	Proof       []byte
+	Snapshot    []byte
+	SnapshotSeq int64
 }
 
 func hashProof(proof []byte) []byte {
@@ -113,10 +114,11 @@ func (b *Bus) PutWrap(ctx context.Context, c Caller, generation int32, wrap Wrap
 }
 
 // ResetAccountKey replaces the user's account key with the next generation. It deletes the
-// user's ops and snapshot, stores key.Snapshot at a seq it takes from the log, and marks the
-// caller keyed at the new generation, so every other device must prove the new key. The
-// snapshot's seq is above every seq a device has read, so each device's next pull is sent to
-// it. A generation that is not the current one plus 1 gives a Conflict error.
+// user's ops and snapshot, stores key.Snapshot at key.SnapshotSeq, takes that seq from the log,
+// and marks the caller keyed at the new generation, so every other device must prove the new
+// key. The snapshot's seq is above every seq a device has read, so each device's next pull is
+// sent to it. The snapshot is sealed for its seq, so a SnapshotSeq that is not the log's next
+// one, like a generation that is not the current one plus 1, gives a Conflict error.
 func (b *Bus) ResetAccountKey(ctx context.Context, c Caller, key NewAccountKey) error {
 	return b.store.InTx(ctx, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -130,6 +132,9 @@ func (b *Bus) ResetAccountKey(ctx context.Context, c Caller, key NewAccountKey) 
 			return errs.New(errs.Conflict, "reset account key", "the generation is not the current one plus 1")
 		}
 		seq := user.NextSeq
+		if key.SnapshotSeq != seq {
+			return errs.New(errs.Conflict, "reset account key", "the snapshot's seq is not the log's next one")
+		}
 		if err := q.DeleteOpsThrough(ctx, db.DeleteOpsThroughParams{UserID: c.UserID, Seq: seq}); err != nil {
 			return err
 		}

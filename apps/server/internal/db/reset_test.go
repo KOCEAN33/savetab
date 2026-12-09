@@ -20,9 +20,11 @@ type keyedUser struct {
 
 func generation(n int32) *int32 { return &n }
 
-func newAccountKey(gen int32, fill byte) bus.NewAccountKey {
+// newAccountKey is generation gen of a key filled with fill. A reset stores its snapshot at seq.
+func newAccountKey(gen int32, seq int64, fill byte) bus.NewAccountKey {
 	return bus.NewAccountKey{
-		Generation: gen,
+		SnapshotSeq: seq,
+		Generation:  gen,
 		Wraps: []bus.Wrap{
 			{Kind: bus.PassphraseWrap, KDF: json.RawMessage(`{"alg":"argon2id"}`), Data: []byte{fill}},
 			{Kind: bus.RecoveryWrap, Data: []byte{fill}},
@@ -48,7 +50,7 @@ func newKeyedUser(t *testing.T, b *bus.Bus, store *db.Store) keyedUser {
 		}
 		*c = bus.Caller{DeviceID: device, UserID: id}
 	}
-	key := newAccountKey(1, 'a')
+	key := newAccountKey(1, 0, 'a')
 	if err := b.PutAccountKey(ctx, u.a, key); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +95,8 @@ func TestResetDeletesEveryOpOfTheUserAndNoOtherUsers(t *testing.T) {
 	push(t, b, u.b, 1)
 	push(t, b, other.a, 2)
 
-	if err := b.ResetAccountKey(context.Background(), u.a, newAccountKey(2, 'n')); err != nil {
+	// The user's 3 ops took seqs 1 to 3.
+	if err := b.ResetAccountKey(context.Background(), u.a, newAccountKey(2, 4, 'n')); err != nil {
 		t.Fatal(err)
 	}
 	if n := countOps(t, store, u.id); n != 0 {
@@ -112,7 +115,7 @@ func TestWritesOfACallerAResetOvertookAreRefused(t *testing.T) {
 	b := bus.New(store)
 	ctx := context.Background()
 	u := newKeyedUser(t, b, store)
-	if err := b.ResetAccountKey(ctx, u.a, newAccountKey(2, 'n')); err != nil {
+	if err := b.ResetAccountKey(ctx, u.a, newAccountKey(2, 1, 'n')); err != nil {
 		t.Fatal(err)
 	}
 	stale := u.b

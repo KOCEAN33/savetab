@@ -220,9 +220,12 @@ paths:
       summary: Replace the account key with the next generation, and the log with one snapshot.
       description: >-
         Deletes the caller's ops and snapshot, stores the new wraps and proof, stores the
-        snapshot at the seq before the log's next one, and marks the caller keyed at the new
-        generation. Every other device answers 403 `/problems/key-generation` until it proves
-        the new key. A generation that is not the current one plus 1 answers 409.
+        snapshot at `snapshot.seq`, which must be the log's next seq, then advances the log
+        past it, and marks the caller keyed at the new generation. The snapshot is sealed for
+        its seq, so the caller pulls to the end of the log first and sends the seq after the
+        last one it read. Every other device answers 403 `/problems/key-generation` until it
+        proves the new key. A generation that is not the current one plus 1, or a seq that is
+        not the log's next one, answers 409 and changes nothing.
       x-body-limit-bytes: 67108864
       requestBody:
         required: true
@@ -565,11 +568,7 @@ components:
         generation: { type: integer, format: int32, minimum: 1 }
         wraps: { $ref: "#/components/schemas/WrapPair" }
         proof: { type: string, format: byte, minLength: 44, maxLength: 44, description: "The key proof of the generation: 32 bytes." }
-        snapshot:
-          type: object
-          required: [data]
-          properties:
-            data: { type: string, format: byte, minLength: 1 }
+        snapshot: { $ref: "#/components/schemas/Snapshot" }
     Snapshot:
       type: object
       required: [seq, data]
