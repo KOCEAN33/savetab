@@ -8,5 +8,5 @@ allowBuilds:
   # Its install script only reports the install to scarf.sh.
   '@scarf/scarf': false
 
-minimumReleaseAgeExclude:
-  - fake-indexeddb@6.2.8
+overrides:
+  glob@<=14.0.5: ^14.0.6

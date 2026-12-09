@@ -19,20 +19,20 @@
   "dependencies": {
     "@savetab/core": "workspace:*",
     "dexie": "4.4.7",
-    "svelte-dnd-action": "0.9.80"
+    "svelte-dnd-action": "0.9.81"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.0",
+    "@playwright/test": "1.65.2",
     "@types/selenium-webdriver": "4.35.7",
     "@wxt-dev/module-svelte": "2.0.5",
-    "fake-indexeddb": "6.2.8",
-    "selenium-webdriver": "4.52.0",
-    "stylelint": "18.0.0",
-    "svelte": "5.57.3",
-    "svelte-check": "4.7.8",
+    "fake-indexeddb": "6.2.9",
+    "selenium-webdriver": "4.54.0",
+    "stylelint": "18.2.0",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
     "typescript": "6.0.3",
-    "vitest": "5.1.0",
-    "web-ext": "10.8.0",
+    "vitest": "5.1.2",
+    "web-ext": "10.9.0",
     "wxt": "0.21.5"
   }
 }

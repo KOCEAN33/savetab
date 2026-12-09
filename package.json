@@ -1,7 +1,7 @@
 {
   "name": "savetab",
   "private": true,
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.28.0",
   "scripts": {
     "build": "pnpm --filter @savetab/extension build && pnpm --filter @savetab/extension build:firefox",
     "dev": "pnpm --filter @savetab/extension dev",
@@ -14,10 +14,10 @@
     "fmt:check": "oxfmt --check packages apps"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.4",
-    "@commitlint/config-conventional": "21.2.4",
-    "oxfmt": "0.77.0",
-    "oxlint": "1.92.0",
+    "@commitlint/cli": "21.3.0",
+    "@commitlint/config-conventional": "21.3.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "typescript": "6.0.3"
   }
 }
