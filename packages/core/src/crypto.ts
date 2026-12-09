@@ -3,7 +3,7 @@ import type { ShareContent } from './textio';
 
 /**
  * Client-side encryption for sync, on WebCrypto. The key hierarchy and the formats are in
- * docs/plans/passphrase-keys.md. The server stores what these functions seal and can open none of it.
+ * docs/plans/onetab-parity.md P4, the reasons in docs/adr/0001-symmetric-passphrase-key-hierarchy.md. The server stores what these functions seal and can open none of it.
  * The passphrase wrap lives in ./passphrase, a package entry of its own, so the background bundle
  * never loads Argon2id.
  */

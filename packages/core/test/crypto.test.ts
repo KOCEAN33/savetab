@@ -17,7 +17,7 @@ import {
 } from '../src';
 import { PassphraseLengthError, unwrapWithPassphrase, wrapWithPassphrase, type PassphraseKdf } from '../src/passphrase';
 
-// The expected blobs, keys, and proof below come from the formats in docs/plans/passphrase-keys.md,
+// The expected blobs, keys, and proof below come from the formats in docs/plans/onetab-parity.md P4,
 // computed with Node's crypto module (OpenSSL's HKDF, AES-GCM, and Argon2id), not with this code.
 // That Argon2id reproduces the RFC 9106 section 5.3 vector. hash-wasm takes no associated data,
 // so that vector cannot run here; PASSPHRASE_WRAP carries an Argon2id output of the same OpenSSL code.

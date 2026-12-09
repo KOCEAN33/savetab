@@ -55,7 +55,7 @@ The user asked for these on 2026-11-12, to be done later.
 
 Open questions for the owner about the `/v2` contract (`apps/server/api/openapi.yaml`):
 
-- The contract states the 1024-byte bound of a key and a pairing message, and the 32-byte commitment, in prose. The schema bounds only the base64 text, so the handlers hold the byte bounds.
+- The contract states the 1024-byte bound of a wrap and the 32-byte key proof in prose. The schema bounds only the base64 text, so the handlers hold the byte bounds.
 - The contract names 404, 405, 413, 499, 500, and 503 for every operation in prose, not as a response of each operation.
 - The contract is silent on: an unknown refresh token or login code as against a spent one, which failure wins when a request has no token and a bad body, and whether "the same caller" of a page token is the user or the device. The server answers an unknown one as a spent one, checks the token first, and binds a page token to the user.
 
@@ -69,9 +69,11 @@ Open questions for the owner about the `/v2` contract (`apps/server/api/openapi.
 - A snapshot holds the uploader's records with no receive time. A field the uploader wrote while its clock ran more than `MAX_SKEW_MS` ahead reaches a device that reads the snapshot, though every device skips that op in a pull.
 - A snapshot is sealed and sent as one JSON body, base64 built in memory (`uploadSnapshot` in `apps/extension/lib/sync.ts`). No test measures it with a large list.
 - A device that logs in on the sync page and leaves before it holds the key stays in the account's device list. The login lives in the page's memory, so a reload starts over and the next login makes another device.
-- The sync page's first-device setup, recovery key join, pairing, device removal, and sign out have e2e in Chromium (`e2e/account.spec.ts`). Firefox e2e covers first-device setup and the recovery key join. `apps/extension/lib/account.ts` has no unit test.
-- A pairing that expires or fails its commitment check has no test.
-- The sync page shows the recovery key and the pairing code at the 18px headline size, the largest step `DESIGN.md` has. A screenshot review asked for a larger code, a step heading per state, and a progress cue while a new device waits to pair.
+- `apps/extension/lib/account.ts` has no unit test. The e2e of `e2e/account.spec.ts` and `e2e-firefox/account.spec.ts` covers its flows.
+- The sync page shows the recovery key at the 18px headline size, the largest step `DESIGN.md` has. A screenshot review asked for a larger key and a step heading per state.
+- `meta` `skippedOps`, the `seq`s of pulled ops that did not open, has no reader and no size cap. Nothing shows the user that ops were skipped.
+- A background cycle that loaded the account before the reset's `saveResetKey` can push ops sealed under the old generation right after the reset commits. The server takes them, since the reset already keyed this device at the new generation and the server cannot read a blob's generation. Other devices skip those ops as ones that do not open (`skippedOps`), so the edits reach them only through this device's next snapshot or a later edit of the same fields.
+- A snapshot that fails to open stops the sync cycle, unlike an op, by choice: skipping it would leave the device without the ops it replaced.
 - A background worker stopped between a refresh answer and the write of the new tokens leaves the device with a spent refresh token, so it must log in again.
 
 - The deployed server's Firefox redirect URI is computed as the SHA-1 of the add-on id. No login has checked it against `browser.identity.getRedirectURL()` in a real Firefox.

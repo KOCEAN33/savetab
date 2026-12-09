@@ -2,7 +2,7 @@ import { argon2id } from 'hash-wasm';
 import { CryptoError, KEY_BYTES, openWrap, sealWrap } from './crypto';
 
 /**
- * The passphrase wrap of the account key (docs/plans/passphrase-keys.md). Its own package entry,
+ * The passphrase wrap of the account key (docs/plans/onetab-parity.md P4). Its own package entry,
  * `@savetab/core/passphrase`, keeps hash-wasm out of every bundle that does not import it: Argon2id
  * at 64 MiB runs on the account page, never in the background.
  */
