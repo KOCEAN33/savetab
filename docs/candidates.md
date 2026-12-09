@@ -72,13 +72,13 @@ Open questions for the owner about the `/v2` contract (`apps/server/api/openapi.
 - `apps/extension/lib/account.ts` has no unit test. The e2e of `e2e/account.spec.ts` and `e2e-firefox/account.spec.ts` covers its flows.
 - The sync page shows the recovery key at the 18px headline size, the largest step `DESIGN.md` has. A screenshot review asked for a larger key and a step heading per state.
 - `meta` `skippedOps`, the `seq`s of pulled ops that did not open, has no reader and no size cap. Nothing shows the user that ops were skipped.
+- `e2e-firefox/sync.spec.ts` "a device that joins uploads the tabs it already holds" once failed 5 runs in a row for about 5 minutes, with the joining profile holding 0 items right after the join, and passed more than 10 runs after on the same sources. No cause is confirmed.
 - A snapshot that fails to open stops the sync cycle, unlike an op, by choice: skipping it would leave the device without the ops it replaced.
 - A sync cycle that loaded the account key before this device's own reset can pull during the reset: ops sealed under the new generation land in `skippedOps`, and its cursor write can overwrite the one `saveResetKey` set.
 - `ResetAccountKey` does not check the reset snapshot's header generation against the new one, as `PushOps` and `PutSnapshot` check theirs.
 - A background worker stopped between a refresh answer and the write of the new tokens leaves the device with a spent refresh token, so it must log in again.
 
 - The deployed server's Firefox redirect URI is computed as the SHA-1 of the add-on id. No login has checked it against `browser.identity.getRedirectURL()` in a real Firefox.
-- No login has run end to end against the deployed server and Zitadel. The check so far is the issuer taking the server's callback (`scripts/check-login-redirect.sh`).
 
 ## Code review findings
 
