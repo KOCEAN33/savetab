@@ -4,6 +4,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{- define "savetab.podSecurity" -}}
+# The server never calls the Kubernetes API, and no binding names its service
+# account.
+automountServiceAccountToken: false
 securityContext:
   runAsNonRoot: true
   seccompProfile:
