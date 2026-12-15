@@ -1,5 +1,7 @@
 # Plan: OneTab parity, then self-hosted sync
 
+Status: draft
+
 Goal: a Chrome and Firefox extension with OneTab 2.24's features (`docs/specs/features.md`), whose saved tabs sync across a user's devices through a multi-user server backed by Postgres. Safari and mobile clients follow.
 
 ## Invariants

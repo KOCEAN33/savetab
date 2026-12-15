@@ -100,3 +100,7 @@ Lint rules not turned on:
 
 - Review the Korean strings in `apps/extension/locales/ko.json` and `public/_locales/ko/messages.json`. Wording and terms are the user's call.
 - P4 (sync server): whether the server gets a public name. It is tailnet-only, so a device syncs only on the tailnet, and a shared page opens only there. `GET /v2/authorizations` has no rate limit, which matters once it is public.
+
+## More clients
+
+- Safari through WXT's Safari build and Xcode, and a mobile client reusing `core` (P5 of `docs/plans/onetab-parity.md`). Starts when the owner asks for a client beyond Chrome and Firefox.
