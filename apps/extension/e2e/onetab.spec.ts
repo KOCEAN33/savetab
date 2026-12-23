@@ -11,6 +11,18 @@ test('stores a window of 5 tabs as one group and closes them', async ({ context,
   expect(openUrls(context)).toEqual([]);
 });
 
+test('tabs stored while settings are open show in a list of their own', async ({ context, worker, extensionId }) => {
+  const settings = await context.newPage();
+  await settings.goto(`chrome-extension://${extensionId}/onetab.html#settings`);
+  await openPages(context, ['1', '2']);
+  const opened = context.waitForEvent('page');
+  await sendWindow(worker);
+  const list = await opened;
+
+  await expect(list.locator('.tab-link')).toHaveText(['Page 1', 'Page 2']);
+  expect(settings.url()).toContain('#settings');
+});
+
 test('keeps pinned tabs open and out of the list', async ({ context, worker, extensionId }) => {
   await openPages(context, ['pinned', 'a', 'b']);
   await worker.evaluate(async (site) => {

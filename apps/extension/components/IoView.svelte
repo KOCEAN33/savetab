@@ -81,8 +81,9 @@
     const picked: BookmarkNode[] = [];
     const walk = (nodes: BookmarkNode[]) => {
       for (const n of nodes.filter(isFolder)) {
+        // A chosen folder brings its sub-folders along.
         if (chosen.has(n.id)) picked.push(n);
-        walk(n.children ?? []);
+        else walk(n.children ?? []);
       }
     };
     walk(bookmarkRoots ?? []);
@@ -111,19 +112,20 @@
   }
 </script>
 
-{#snippet folderTree(nodes: BookmarkNode[])}
+{#snippet folderTree(nodes: BookmarkNode[], within: boolean)}
   <ul class="bookmark-tree">
     {#each nodes.filter(isFolder) as n (n.id)}
       <li>
         <label>
           <input
             type="checkbox"
-            checked={chosen.has(n.id)}
+            checked={within || chosen.has(n.id)}
+            disabled={within}
             onchange={(e) => (e.currentTarget.checked ? chosen.add(n.id) : chosen.delete(n.id))}
           />
           {n.title}
         </label>
-        {@render folderTree(n.children ?? [])}
+        {@render folderTree(n.children ?? [], within || chosen.has(n.id))}
       </li>
     {/each}
   </ul>
@@ -152,7 +154,7 @@
   {#if bookmarkRoots}
     <div class="bookmarks">
       <p class="meta">{t('bookmarksHint')}</p>
-      {@render folderTree(bookmarkRoots)}
+      {@render folderTree(bookmarkRoots, false)}
       <button class="button button-primary" disabled={chosen.size === 0} onclick={importChosen}>{t('importChosenFolders')}</button>
     </div>
   {/if}

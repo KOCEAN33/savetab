@@ -1,8 +1,5 @@
 import type { Id } from '@savetab/core';
-
-/** The screens beside the tree that are not a place in the list. */
-export const VIEWS = ['settings', 'trash', 'io'] as const;
-export type View = (typeof VIEWS)[number];
+import { VIEWS, type View } from './onetab-page';
 
 const isView = (s: string): s is View => (VIEWS as readonly string[]).includes(s);
 

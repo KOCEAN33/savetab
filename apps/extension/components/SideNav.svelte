@@ -3,7 +3,7 @@
   import { groupsOf } from '@/lib/drop-target';
   import { t } from '@/lib/i18n';
   import { allFolders, folderName, groupLabel, groupName } from '@/lib/names';
-  import type { View } from '@/lib/route.svelte';
+  import type { View } from '@/lib/onetab-page';
   import { act, editing, menu, ROOT, toggleMenu } from '@/lib/ui.svelte';
   import Icon from './Icon.svelte';
 

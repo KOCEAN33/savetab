@@ -28,7 +28,9 @@ test('a chosen bookmark folder imports with its sub-folders as top-level "Parent
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
   await page.getByRole('button', { name: 'From bookmarks' }).click();
+  await page.getByRole('checkbox', { name: 'Go' }).check();
   await page.getByRole('checkbox', { name: 'Dev' }).check();
+  await expect(page.getByRole('checkbox', { name: 'Go' })).toBeDisabled();
   await page.getByRole('button', { name: 'Import chosen folders' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Imported 1 folder.' })).toBeVisible();
 
@@ -38,6 +40,7 @@ test('a chosen bookmark folder imports with its sub-folders as top-level "Parent
   await expect(page.locator('.tab-link')).toHaveText(['WXT', 'Svelte']);
   await tree.getByRole('button', { name: 'Dev / Go' }).click();
   await expect(page.locator('.tab-link')).toHaveText(['Go tour']);
+  await expect(page.locator('.tree-folder')).toHaveCount(2);
 });
 
 test('a refused import permission is said in words and imports nothing', async ({ context, extensionId }) => {
