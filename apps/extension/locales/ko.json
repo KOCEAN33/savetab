@@ -7,7 +7,6 @@
   "folderCount_other": "폴더 {n}개",
   "untitledFolder": "이름 없는 폴더",
   "allTabs": "모든 탭",
-
   "pageTotal_one": "전체: 탭 {n}개",
   "pageTotal_other": "전체: 탭 {n}개",
   "trashLink": "휴지통 ({n})",
@@ -36,7 +35,6 @@
   "nextPage": "다음 {n}개",
   "pageRange": "{total}개 중 {from}-{to}",
   "dropNewGroup": "여기에 놓으면 새 그룹을 만듭니다",
-
   "folderLabel": "폴더 {name}",
   "dragItem": "{name} 끌기",
   "selectItem": "{name} 선택",
@@ -58,7 +56,6 @@
   "deleteItem": "{name} 삭제",
   "moreActionsFor": "{name} 작업 더 보기",
   "more": "더 보기",
-
   "menuMore": "더 보기…",
   "menuRename": "이름 바꾸기",
   "menuAddNote": "메모 추가",
@@ -107,15 +104,12 @@
   "colorOrange": "주황색",
   "menuPinOnOpen": "열 때 탭 고정",
   "incognitoNotAllowed": "브라우저의 확장 프로그램 페이지에서 savetab이 시크릿 창에서 실행되도록 허용하세요",
-
   "moveTo": "이동할 위치",
   "copyTo": "복사할 위치",
   "findLocation": "위치 찾기",
   "noLocation": "맞는 위치가 없습니다.",
   "cancel": "취소",
-
   "folders": "폴더",
-
   "search": "검색",
   "matchCount_one": "{n}개 일치",
   "matchCount_other": "{n}개 일치",
@@ -128,7 +122,6 @@
   "createdTo": "이 날짜 이전 만듦",
   "inFolder": "폴더",
   "everywhere": "전체",
-
   "selection": "선택",
   "selectedCount": "{n}개 선택됨",
   "selectAll": "모두 선택",
@@ -143,18 +136,15 @@
   "copyLinks": "링크 복사",
   "clear": "선택 해제",
   "confirmOpenTabs": "탭 {n}개를 엽니다",
-
   "kindFolder": "폴더",
   "kindGroup": "그룹",
   "kindTab": "탭",
-
   "trash": "휴지통",
   "trashEmpty": "휴지통이 비어 있습니다.",
   "deleteAllTrash": "휴지통 비우기",
   "confirmEmptyTrash": "휴지통의 모든 항목을 완전히 삭제할까요?",
   "trashedAt": "{kind}, {date}에 삭제",
   "moveBack": "되돌리기",
-
   "menuDisplay": "savetab 보기",
   "menuSendCurrent": "이 탭만 savetab으로 보내기",
   "menuSendExcept": "이 탭을 뺀 모든 탭을 savetab으로 보내기",
@@ -168,7 +158,6 @@
   "menuSendLink": "이 링크를 savetab으로 보내기",
   "excludeSite": "이 사이트를 savetab에서 제외",
   "excludeHost": "{host}을(를) savetab에서 제외",
-
   "importExportTitle": "가져오기 / 내보내기",
   "backToSavetab": "savetab으로 돌아가기",
   "exportTitle": "내보내기",
@@ -188,7 +177,6 @@
   "readingListTitle": "읽기 목록",
   "importReadingList": "읽기 목록 가져오기",
   "readingListEmpty": "읽기 목록이 비어 있습니다.",
-
   "optionsTitle": "savetab 옵션",
   "storingTabs": "탭 저장",
   "toolbarActionLegend": "도구 모음의 savetab 아이콘을 누르면:",
@@ -326,5 +314,27 @@
   "syncErrPassphraseLength": "암호 문구는 {min}-{max}자여야 합니다.",
   "syncErrPassphraseMismatch": "두 암호 문구가 다릅니다.",
   "syncErrWrongRecoveryKey": "이 복구 키로는 이 계정을 열 수 없습니다.",
-  "syncErrServerFailed": "서버가 예상과 다르게 응답했습니다. 다시 시도하세요."
+  "syncErrServerFailed": "서버가 예상과 다르게 응답했습니다. 다시 시도하세요.",
+  "unsorted": "정리 안 함",
+  "searchConditions": "검색 조건",
+  "searchConditionsOn": "검색 조건 {n}",
+  "navLabel": "폴더와 그룹",
+  "syncSynced": "동기화됨",
+  "syncPending_one": "변경 {n}개 업로드 대기",
+  "syncPending_other": "변경 {n}개 업로드 대기",
+  "syncFirst": "동기화 중",
+  "syncPartial_one": "읽지 못한 변경 {n}개",
+  "syncPartial_other": "읽지 못한 변경 {n}개",
+  "syncDown": "동기화 안 됨",
+  "syncClock": "업로드 멈춤",
+  "syncOut": "로그아웃됨",
+  "syncRejoin": "동기화 멈춤",
+  "syncDownText": "{date}부터 서버에 연결되지 않습니다. 변경은 이 기기에 있고, 자동으로 다시 시도합니다.",
+  "syncDownNeverText": "아직 서버에 연결되지 않았습니다. 변경은 이 기기에 있고, 자동으로 다시 시도합니다.",
+  "syncClockText": "이 기기의 시계가 빨라서 변경을 올리지 못합니다. 시계를 맞추세요.",
+  "syncOutText": "서버가 이 기기를 로그아웃해서 동기화가 멈췄습니다.",
+  "syncRejoinText": "다른 기기에서 암호화를 재설정해서 동기화가 멈췄습니다.",
+  "syncRetry": "다시 시도",
+  "syncSignInAgain": "다시 로그인",
+  "syncEnterPassphrase": "새 암호 문구 입력"
 }

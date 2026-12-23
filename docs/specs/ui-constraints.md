@@ -22,7 +22,7 @@ What any savetab UI must respect because the browser, the data, or accessibility
 
 ## Sync states
 
-Every surface that shows sync tells these apart in words, not by color alone:
+Every surface that shows sync tells these apart in words, not by color alone. "Not signed in" is no fault, so it shows as the offer to sign in:
 
 | State | User action |
 |---|---|

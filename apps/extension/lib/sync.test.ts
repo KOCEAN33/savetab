@@ -28,6 +28,7 @@ import {
   saveTokens,
   source,
   syncAccount,
+  syncedAt,
   syncStatus,
   transact,
   type SyncAccount,
@@ -708,6 +709,26 @@ describe('sync status', () => {
     const status = await syncStatus();
     expect(status?.error).toBe('unreachable');
     expect(status?.status).toBeUndefined();
+  });
+
+  it('keeps the time of the last success while later cycles fail', async () => {
+    await joinSync(account);
+    await sync();
+    const first = (await syncStatus())!.at;
+    server.pushStatus = 500;
+    await transact((tx) => storeTabs(tx, [tab('a')], settings));
+    await sync();
+    expect((await syncStatus())?.error).toBe('failed');
+    expect(await syncedAt()).toBe(first);
+  });
+
+  it('records clockAhead, and no success, for a cycle that skips the push', async () => {
+    await joinSync(account);
+    await transact((tx) => storeTabs(tx, [tab('a')], settings));
+    server.now = () => Date.now() - MAX_SKEW_MS - 60_000;
+    await sync();
+    expect((await syncStatus())?.error).toBe('clockAhead');
+    expect(await syncedAt()).toBeUndefined();
   });
 
   it('records nothing on a device that joined no account', async () => {

@@ -1,0 +1,633 @@
+/* Rules of the screens before the redesign. A rebuilt screen deletes its own, and the file goes with the last one. */
+:root {
+  --color-surface: var(--color-panel);
+  --color-surface-hover: var(--color-hover);
+  --color-on-surface: var(--color-ink);
+  --color-on-surface-weak: var(--color-weak);
+  --color-border: var(--color-line);
+  --color-primary: var(--color-ink);
+  --color-on-primary: var(--color-on-ink);
+  --color-primary-tint: var(--color-held);
+  --color-danger: var(--color-ink);
+  --text-headline: var(--text-page);
+  --line-height-headline: var(--line-height-page);
+}
+
+/* Folder chips and list tools */
+.list-page {
+  max-width: 960px;
+  padding-top: var(--space-lg);
+}
+
+.list-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.folder-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.chip-slot {
+  position: relative;
+  display: inline-flex;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 240px;
+  height: 28px;
+  padding: 0 var(--space-md);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-on-surface-weak);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-on-surface);
+}
+
+.chip[aria-current] {
+  background: var(--color-on-surface);
+  color: var(--color-surface);
+}
+
+.chip-drop {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+
+.chip-gap {
+  width: 1px;
+  height: 16px;
+  margin: 0 var(--space-xs);
+  background: var(--color-border);
+}
+
+.list-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-md);
+  margin-left: auto;
+}
+
+.list-tools .page-total {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-regular);
+}
+
+.list-tools select {
+  min-height: 28px;
+  padding: 0 var(--space-xs);
+  border-color: var(--color-surface);
+  color: var(--color-on-surface-weak);
+}
+
+.list-tools select:hover {
+  background: var(--color-surface-hover);
+}
+
+.folder-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+}
+
+/* Groups */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.group-head {
+  position: sticky;
+  top: var(--top-bar-height);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.group-label {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  font-weight: var(--font-weight-bold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.group-head .meta {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.group-title-input {
+  min-width: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+/* The free width of the head is the group's drag handle. */
+.group-drag {
+  flex: 1;
+  align-self: stretch;
+  cursor: grab;
+}
+
+.group-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.restore-all,
+.delete-all {
+  height: 28px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-bold);
+}
+
+.restore-all:hover {
+  background: var(--color-primary-tint);
+  text-decoration: none;
+}
+
+.delete-all {
+  color: var(--color-on-surface-weak);
+  visibility: hidden;
+}
+
+.delete-all:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-on-surface);
+  text-decoration: none;
+}
+
+.group-head:hover .delete-all,
+.group-head:focus-within .delete-all {
+  visibility: visible;
+}
+
+/* Menus */
+.menu {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: var(--space-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+}
+
+.item-menu,
+.select-menu {
+  position: fixed;
+  z-index: 3;
+  box-sizing: border-box;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+.menu button {
+  flex: none;
+  padding: var(--space-xs) var(--space-md);
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-field {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  padding: var(--space-xs) var(--space-md);
+}
+
+.menu [aria-checked='true']::after {
+  content: ' ✓';
+}
+
+.menu hr {
+  width: 100%;
+  margin: var(--space-xs) 0;
+  border: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+/* Tab rows */
+.tabs {
+  min-height: var(--line-height-body);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-md);
+  min-height: 32px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+}
+
+.tab:hover,
+.tab:focus-within {
+  background: var(--color-surface-hover);
+}
+
+/* Ticks sit in the page margin, so showing them moves no title. The whole margin beside a row is the tick's target. */
+.tick {
+  position: absolute;
+  top: 0;
+  left: calc(0px - var(--space-lg) - var(--space-sm));
+  display: grid;
+  place-items: center;
+  justify-items: end;
+  width: calc(var(--space-lg) + var(--space-sm));
+  height: 32px;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.tick:has(:checked),
+.tick-shown,
+.tab:hover .tick,
+.tab:focus-within .tick,
+.group-head:hover .tick,
+.group-head:focus-within .tick {
+  visibility: visible;
+}
+
+.tab-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+}
+
+/* A link with no favicon keeps the column of icons even. */
+.tab-icon-none {
+  color: var(--color-on-surface-weak);
+}
+
+.tab-link {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-on-surface);
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 50%;
+}
+
+.tab-url {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.row-action {
+  visibility: hidden;
+}
+
+/* A locked group's rows have no delete button. The slot keeps their domains in line with other groups. */
+.row-action-slot {
+  flex: none;
+  width: 28px;
+}
+
+.tab:hover .row-action,
+.tab:focus-within .row-action,
+.row-action[aria-expanded='true'] {
+  visibility: visible;
+}
+
+.notes {
+  margin: 0 0 var(--space-sm);
+  padding: 0 var(--space-sm);
+  white-space: pre-wrap;
+}
+
+.tab-notes {
+  max-width: 30%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.notes-input {
+  box-sizing: border-box;
+  flex-basis: 100%;
+  width: 100%;
+  min-height: 60px;
+  margin: var(--space-xs) 0;
+}
+
+.tab-title-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.drop-new-group {
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  border: 1px dashed var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-tint);
+}
+
+.drop-new-group.hidden {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+}
+
+.empty {
+  max-width: 480px;
+}
+
+.drop-target {
+  outline: 1px dashed var(--color-primary);
+}
+
+/* The dragged row carries ticked items with it. svelte-dnd-action fixes its position, so the badge anchors to it. */
+[data-drag-count]::after {
+  position: absolute;
+  top: calc(-1 * var(--space-sm));
+  right: calc(-1 * var(--space-sm));
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: var(--font-weight-bold);
+  content: attr(data-drag-count);
+}
+
+/* Shown while items are ticked. It floats so the list under it keeps its place. */
+.selection-bar {
+  position: fixed;
+  bottom: var(--space-lg);
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  max-width: calc(100vw - 64px);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-50%);
+}
+
+.pager {
+  display: flex;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-sm);
+}
+
+/* Options, import, and popup pages */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: var(--space-xs);
+  padding: 0;
+  color: var(--color-on-surface-weak);
+}
+
+.section-title {
+  margin: var(--space-xl) 0 var(--space-md);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-body);
+}
+
+.text-block {
+  width: 100%;
+  min-height: 240px;
+  font-family: ui-monospace, monospace;
+}
+
+.bookmark-tree {
+  margin: 0;
+  padding-left: var(--space-lg);
+  list-style: none;
+}
+
+.placeholder-url {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  max-width: 480px;
+  margin-bottom: var(--space-md);
+  color: var(--color-on-surface-weak);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin: var(--space-lg) 0 0;
+}
+
+.notice {
+  margin: 0 0 var(--space-lg);
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-hover);
+}
+
+.notice > :first-child {
+  margin-top: 0;
+}
+
+.recovery-key {
+  font-family: ui-monospace, monospace;
+}
+
+.field:has(.recovery-key) {
+  max-width: none;
+}
+
+.shown-key {
+  display: block;
+  font-size: var(--text-headline);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-headline);
+}
+
+.shown-key span {
+  white-space: nowrap;
+}
+
+.pair-code {
+  font-size: var(--text-headline);
+  font-weight: var(--font-weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-headline);
+}
+
+.device {
+  max-width: 480px;
+  min-height: 32px;
+}
+
+.device > :first-child {
+  flex: 1;
+}
+
+.dialog {
+  width: 480px;
+  max-width: 90vw;
+  padding: var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-on-surface);
+  box-shadow: var(--shadow-float);
+}
+
+.dialog .section-title {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.dialog-list {
+  max-height: 50vh;
+  margin: var(--space-md) 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dialog-list li {
+  padding: var(--space-xs) 0;
+}
+
+@media (width <= 640px) {
+  :root {
+    --top-bar-height: calc(36px + 2 * var(--space-sm) + 1px);
+  }
+
+  .top-bar-in {
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-md);
+  }
+
+  /* A narrow row keeps the title and drops what the menu or a wider window also shows. */
+  .brand-name,
+  .tab-url,
+  .delete-all,
+  .group-head .meta {
+    display: none;
+  }
+
+  main {
+    padding: var(--space-lg) var(--space-md);
+  }
+
+  /* The left margin still holds the ticks. */
+  .list-page {
+    padding-left: var(--space-xl);
+  }
+
+  .list-head {
+    flex-direction: column;
+  }
+
+  .list-tools {
+    margin-left: 0;
+  }
+}
+
+/* The rectangle a drag on empty page space draws to select rows. */
+.marquee {
+  position: fixed;
+  z-index: 3;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-tint);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.marquee-active {
+  user-select: none;
+}

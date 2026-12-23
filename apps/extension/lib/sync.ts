@@ -220,25 +220,26 @@ const KEY_GENERATION = '/problems/key-generation';
  * One sync cycle: pull and merge, push the outbox, then upload a snapshot when one is due. It rejects when a step fails, and the next cycle repeats that step.
  * A reset on a page of this device stores the next key while a cycle may hold the one before, whose blobs the server then refuses 403. The cycle runs again once with the stored key.
  */
-export async function syncOnce(): Promise<void> {
+export async function syncOnce(): Promise<'clockAhead' | undefined> {
   const account = await syncAccount();
   if (!account) return;
   try {
-    await cycle(account);
+    return await cycle(account);
   } catch (err) {
     if (!(err instanceof SyncError && err.status === 403 && err.type === KEY_GENERATION)) throw err;
     const stored = await syncAccount();
     if (!stored || stored.keyGeneration === account.keyGeneration) throw err;
-    await cycle(stored);
+    return await cycle(stored);
   }
 }
 
-async function cycle(account: SyncAccount): Promise<void> {
+/** Returns `clockAhead` when it held back the push. */
+async function cycle(account: SyncAccount): Promise<'clockAhead' | undefined> {
   const call = client(account);
   const key = await importAccountKey(account.accountKey, account.keyGeneration);
   const serverTime = await pull(call, account, key);
   // Every device skips an op whose clock runs this far ahead of the server's (`mergeRemote`).
-  if (Date.now() > serverTime + MAX_SKEW_MS) return;
+  if (Date.now() > serverTime + MAX_SKEW_MS) return 'clockAhead';
   await push(call, account, key);
   await uploadSnapshot(call, account, key);
 }
@@ -274,7 +275,7 @@ export function sync(): Promise<void> {
   }
   running = syncOnce()
     .then(
-      () => saveSyncStatus({ at: Date.now() }),
+      (error) => saveSyncStatus({ at: Date.now(), ...(error && { error }) }),
       (err: unknown) => {
         console.warn('sync failed', err);
         const at = Date.now();

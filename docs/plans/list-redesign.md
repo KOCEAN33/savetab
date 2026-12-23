@@ -7,7 +7,7 @@ Goal: the list, settings, and sync screens rebuilt on the wireframe the owner ap
 
 - `list-redesign/wireframe.html` is the approved structure and the working model of every drag rule. Open it in a browser. `node docs/plans/list-redesign/check.mjs` drives its rules and prints `errors []`.
 - `docs/specs/ui-constraints.md` holds what any design must respect.
-- The `DESIGN.md` in the repo describes the old screens. None of its values bind this work. Step 1 replaces it.
+- `DESIGN.md` holds the visual design the owner chose, and `list-redesign/design.html` is the wireframe rendered with it (owner bbbae712 2026-12-23 20:15). Where the two pages differ, the design page wins.
 
 ## What the owner asked for
 
@@ -21,7 +21,7 @@ Goal: the list, settings, and sync screens rebuilt on the wireframe the owner ap
 ## Structure
 
 - Left: "Unsorted" (the root's groups), then folders with their groups, then trash, import and export, and settings. Right: the links of the place chosen on the left. A folder shows all its groups open. At 640px and below the left part sits on top.
-- The header holds search, filters, and the sync state in words. A failed or stopped sync adds an inverted bar with one action on every screen but settings, which opens with the state itself.
+- The header holds search and the sync state in words. The search conditions open from a button inside the search field. A device without an account shows a "Sign in" button and no state, in the header and in settings, since using the list without an account is a full use of it. A failed or stopped sync adds an inverted bar with one action on every screen but settings, which opens with the state itself.
 - An unnamed group shows its save time and count where its links are visible, and its first link's title plus "and N more" where they are not. The label is never stored. A group the user made says "made", not "saved".
 - An existing folder inside a folder shows at the top level as "Parent / Child". Its record stays as it is. The bookmark import makes no nested folder. "Create folder within" and "Merge into parent" have no place in a one-level tree.
 - Settings and sync are one page: sync state, devices and encryption, six settings in view (toolbar click, after restore, where a group opens, excluded sites, theme, language), the other 12 behind one disclosure, backup, and shortcuts. The wireframe does not mark which settings apply to this device only. The build does, as `ui-constraints.md` requires.
@@ -43,16 +43,13 @@ The wireframe leaves these out, and the build keeps them: selecting several grou
 
 ## Steps
 
-1. Visual design. Decide palette, type, radius, spacing, density, and motion for this product, in light and dark, show the owner the list, settings, and a failed sync rendered with them, and rewrite `DESIGN.md`, `styles/tokens.css`, and the `DESIGN` block of `stylelint.config.mjs` from the choice.
-2. Sync state. `SyncStatus` keeps only the last result, so a failure erases the last success time. Keep that time apart. Two cases report success today: a cycle that skips the push because the device clock runs ahead (`cycle` in `lib/sync.ts`), and pulled ops that did not open (`skippedOps`, which no screen reads). Both get a state the user can see. "Retry now" needs a way for a page to start a cycle in the background worker.
-3. List page with the new drag code, then removal of `svelte-dnd-action`.
-4. Settings and sync page, with every sign-in step of the wireframe.
-5. Import and export, trash, send popup, and placeholder page in the new design.
-6. Docs that describe the old screens: `docs/specs/features.md` (page layout, folder depth), `docs/candidates.md` (UI findings this work closes), and the vault page `projects/savetab.md`.
+1. List page with the new drag code, then removal of `svelte-dnd-action`.
+2. Settings and sync page, with every sign-in step of the wireframe.
+3. Import and export, trash, send popup, and placeholder page in the new design.
+4. Docs that describe the old screens: `docs/specs/features.md` (page layout, folder depth), `docs/candidates.md` (UI findings this work closes), and the vault page `projects/savetab.md`.
 
 ## Stops
 
-- The owner picks the visual design in step 1 before screen code starts.
 - The owner sees the built screens before a push to `main`, which releases and deploys.
 
 ## Done when

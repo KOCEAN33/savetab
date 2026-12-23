@@ -1,7 +1,7 @@
 import { mount } from 'svelte';
 import { loadPageLanguage, pageLanguageCached } from '@/lib/i18n';
 import { loadPageTheme } from '@/lib/theme';
-import '@/styles/base.css';
+import '@/styles/index.css';
 import App from './App.svelte';
 
 const start = () => mount(App, { target: document.getElementById('app')! });

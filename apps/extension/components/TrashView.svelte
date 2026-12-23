@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { emptyTrash, restoreFromTrash, type ItemRecord } from '@savetab/core';
+  import { emptyTrash, restoreFromTrash, tabTitle, type Id, type ItemRecord, type ListView, type Tab } from '@savetab/core';
   import { transact } from '@/lib/db';
   import { t, tn } from '@/lib/i18n';
 
-  let {
-    trashed,
-    tabCount,
-    tabTitle,
-  }: { trashed: ItemRecord[]; tabCount: (groupId: string) => number; tabTitle: (r: ItemRecord) => string } = $props();
+  let { view }: { view: ListView } = $props();
+
+  const trashed = $derived(view.trashed);
+  const tabCount = (id: Id) => view.trashedTabCount(id);
 
   const KIND_LABEL: Record<string, string> = { folder: t('kindFolder'), group: t('kindGroup'), tab: t('kindTab') };
 
@@ -17,7 +16,7 @@
       return r.title || tn('tabCount', n);
     }
     if (r.kind === 'folder') return r.title || t('untitledFolder');
-    return tabTitle(r) || r.url || '';
+    return tabTitle(r as Tab, view.link(r as Tab)) || r.url || '';
   }
 
   function deleteAll() {

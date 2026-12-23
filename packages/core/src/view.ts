@@ -84,6 +84,13 @@ export class ListView {
     return n;
   }
 
+  /** Tabs a trashed group still holds. */
+  trashedTabCount(groupId: Id): number {
+    let n = 0;
+    for (const r of this.byId.values()) if (r.parentId === groupId && r.kind === 'tab' && !r.purged) n++;
+    return n;
+  }
+
   /** Every group under `parentId`, depth first in display order. */
   groups(parentId: Id | null): Group[] {
     const out: Group[] = [];

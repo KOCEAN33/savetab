@@ -90,7 +90,7 @@
               },
               {
                 "name": "@savetab/core/passphrase",
-                "message": "Argon2id at 64 MiB runs on the account page only; the background worker and the lib files it imports must not load it"
+                "message": "Argon2id at 64 MiB runs with the sync steps of the settings screen only; the background worker and the lib files it imports must not load it"
               }
             ]
           }
@@ -100,7 +100,7 @@
     {
       "files": [
         "**/apps/extension/lib/account.ts",
-        "**/apps/extension/entrypoints/account/**",
+        "**/apps/extension/components/AccountPanel.svelte",
         "**/apps/extension/e2e/**",
         "**/apps/extension/e2e-firefox/**"
       ],
@@ -128,7 +128,7 @@
             "paths": [
               {
                 "name": "@savetab/core/passphrase",
-                "message": "Argon2id at 64 MiB runs on the account page only; the background worker and the lib files it imports must not load it"
+                "message": "Argon2id at 64 MiB runs with the sync steps of the settings screen only; the background worker and the lib files it imports must not load it"
               }
             ]
           }

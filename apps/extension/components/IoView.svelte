@@ -124,11 +124,7 @@
   </ul>
 {/snippet}
 
-<main>
-  <header class="page-header">
-    <h1 class="page-total">{t('importExportTitle')}</h1>
-    <nav class="page-nav"><a class="link-button" href={browser.runtime.getURL('/onetab.html')}>{t('backToSavetab')}</a></nav>
-  </header>
+<div>
 
   <h2 class="section-title">{t('exportTitle')}</h2>
   <p class="meta">{t('exportHint')}</p>
@@ -170,4 +166,4 @@
       <span role="status">{readingResult}</span>
     </p>
   {/if}
-</main>
+</div>

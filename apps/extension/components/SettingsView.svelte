@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccountPanel from './AccountPanel.svelte';
   import { liveQuery } from 'dexie';
   import { browser } from 'wxt/browser';
   import { readSettings, SETTINGS_ID, type ItemRecord } from '@savetab/core';
@@ -13,7 +14,7 @@
   } from '@/lib/settings';
   import { t } from '@/lib/i18n';
   import { backupItem, takeBackup, type Backup } from '@/lib/backup';
-  import Choice from '@/components/Choice.svelte';
+  import Choice from './Choice.svelte';
 
   const record = liveQuery(() => db.items.get(SETTINGS_ID));
   const s = $derived(readSettings($record as ItemRecord | undefined));
@@ -37,11 +38,8 @@
   const shortcutsUrl = import.meta.env.FIREFOX ? null : 'chrome://extensions/shortcuts';
 </script>
 
-<main>
-  <header class="page-header">
-    <h1 class="page-total">{t('optionsTitle')}</h1>
-    <nav class="page-nav"><a class="link-button" href={browser.runtime.getURL('/onetab.html')}>{t('backToSavetab')}</a></nav>
-  </header>
+<div>
+  <AccountPanel />
 
   <h2 class="section-title">{t('storingTabs')}</h2>
   <Choice
@@ -233,8 +231,6 @@
     <button class="button" onclick={takeBackup}>{t('backupNow')}</button>
   </p>
 
-  <h2 class="section-title">{t('syncTitle')}</h2>
-  <a class="button" href={browser.runtime.getURL('/account.html')}>{t('syncOpen')}</a>
 
   <h2 class="section-title">{t('keyboardShortcuts')}</h2>
   {#if shortcutsUrl}
@@ -242,4 +238,4 @@
   {:else}
     <p>{t('firefoxShortcuts')}</p>
   {/if}
-</main>
+</div>

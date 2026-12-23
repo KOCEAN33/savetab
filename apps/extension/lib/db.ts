@@ -85,7 +85,7 @@ class SavetabDb extends Dexie {
 export const db = new SavetabDb();
 
 /** The `meta` keys of the joined account's sync state. Leaving deletes them all. */
-const SYNC_STATE = ['sync', 'syncCursor', 'syncStatus', 'snapshotSeq', 'skippedOps'];
+const SYNC_STATE = ['sync', 'syncCursor', 'syncStatus', 'syncedAt', 'snapshotSeq', 'skippedOps'];
 
 // An account joined before the account key had generations holds a data key no server accepts.
 // Leaving it keeps every list record; the user joins again on the account page. A ready handler
@@ -178,7 +178,7 @@ export function joinSync(account: SyncAccount): Promise<void> {
       { key: 'sync', value: account },
       { key: 'syncCursor', value: 0 },
     ]);
-    await db.meta.bulkDelete(['syncStatus', 'snapshotSeq', 'skippedOps']);
+    await db.meta.bulkDelete(['syncStatus', 'syncedAt', 'snapshotSeq', 'skippedOps']);
   });
 }
 
@@ -208,11 +208,12 @@ export async function leaveSync(): Promise<void> {
 /**
  * How the last sync cycle ended. `signedOut` means the server refused this device's tokens,
  * `rejoin` that the account key moved to a generation this device does not hold, and
- * `unreachable` that no server answered. `status` is the HTTP status of the answer that failed the cycle.
+ * `unreachable` that no server answered, and `clockAhead` that this device pulled but held back its
+ * own changes, since its clock runs too far ahead of the server's. `status` is the HTTP status of the answer that failed the cycle.
  */
 export interface SyncStatus {
   at: number;
-  error?: 'signedOut' | 'rejoin' | 'unreachable' | 'failed';
+  error?: 'signedOut' | 'rejoin' | 'clockAhead' | 'unreachable' | 'failed';
   status?: number;
 }
 
@@ -220,10 +221,26 @@ export async function syncStatus(): Promise<SyncStatus | undefined> {
   return (await db.meta.get('syncStatus'))?.value as SyncStatus | undefined;
 }
 
+/** The time of the last cycle that succeeded. A later failure leaves it. */
+export async function syncedAt(): Promise<number | undefined> {
+  return (await db.meta.get('syncedAt'))?.value as number | undefined;
+}
+
+export function outboxCount(): Promise<number> {
+  return db.outbox.count();
+}
+
+/** How many pulled ops this device could not open. */
+export async function skippedCount(): Promise<number> {
+  return ((await db.meta.get('skippedOps'))?.value as number[] | undefined)?.length ?? 0;
+}
+
 /** Record how a cycle ended, unless the device left the account while the cycle ran. */
 export function saveSyncStatus(status: SyncStatus): Promise<void> {
   return db.transaction('rw', db.meta, async () => {
-    if (await db.meta.get('sync')) await db.meta.put({ key: 'syncStatus', value: status });
+    if (!(await db.meta.get('sync'))) return;
+    await db.meta.put({ key: 'syncStatus', value: status });
+    if (!status.error) await db.meta.put({ key: 'syncedAt', value: status.at });
   });
 }
 

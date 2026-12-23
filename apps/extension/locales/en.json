@@ -7,7 +7,6 @@
   "folderCount_other": "{n} folders",
   "untitledFolder": "Untitled folder",
   "allTabs": "All tabs",
-
   "pageTotal_one": "Total: {n} tab",
   "pageTotal_other": "Total: {n} tabs",
   "trashLink": "Trash ({n})",
@@ -36,7 +35,6 @@
   "nextPage": "Next {n}",
   "pageRange": "{from}-{to} of {total}",
   "dropNewGroup": "Drop here to create a new group",
-
   "folderLabel": "Folder {name}",
   "dragItem": "Drag {name}",
   "selectItem": "Select {name}",
@@ -58,7 +56,6 @@
   "deleteItem": "Delete {name}",
   "moreActionsFor": "More actions for {name}",
   "more": "More",
-
   "menuMore": "More…",
   "menuRename": "Rename",
   "menuAddNote": "Add note",
@@ -107,15 +104,12 @@
   "colorOrange": "Orange",
   "menuPinOnOpen": "Pin tab when opened",
   "incognitoNotAllowed": "Allow savetab in private windows on the browser's extensions page",
-
   "moveTo": "Move to",
   "copyTo": "Copy to",
   "findLocation": "Find a location",
   "noLocation": "No matching location.",
   "cancel": "Cancel",
-
   "folders": "Folders",
-
   "search": "Search",
   "matchCount_one": "{n} match",
   "matchCount_other": "{n} matches",
@@ -128,7 +122,6 @@
   "createdTo": "Created on or before",
   "inFolder": "In folder",
   "everywhere": "everywhere",
-
   "selection": "Selection",
   "selectedCount": "{n} selected",
   "selectAll": "Select all",
@@ -143,18 +136,15 @@
   "copyLinks": "Copy links",
   "clear": "Clear",
   "confirmOpenTabs": "You are about to open {n} tabs",
-
   "kindFolder": "Folder",
   "kindGroup": "Group",
   "kindTab": "Tab",
-
   "trash": "Trash",
   "trashEmpty": "Trash is empty.",
   "deleteAllTrash": "Delete all trash",
   "confirmEmptyTrash": "Permanently delete everything in the trash?",
   "trashedAt": "{kind}, deleted {date}",
   "moveBack": "Move back",
-
   "menuDisplay": "Display savetab",
   "menuSendCurrent": "Send only this tab to savetab",
   "menuSendExcept": "Send all tabs except this tab to savetab",
@@ -168,7 +158,6 @@
   "menuSendLink": "Send this web link to savetab",
   "excludeSite": "Exclude this web site from savetab",
   "excludeHost": "Exclude {host} from savetab",
-
   "importExportTitle": "Import / Export",
   "backToSavetab": "Back to savetab",
   "exportTitle": "Export",
@@ -188,7 +177,6 @@
   "readingListTitle": "Reading list",
   "importReadingList": "Import reading list",
   "readingListEmpty": "The reading list is empty.",
-
   "optionsTitle": "savetab options",
   "storingTabs": "Storing tabs",
   "toolbarActionLegend": "When you click the savetab toolbar icon:",
@@ -326,5 +314,27 @@
   "syncErrPassphraseLength": "A passphrase takes {min} to {max} characters.",
   "syncErrPassphraseMismatch": "The two passphrases differ.",
   "syncErrWrongRecoveryKey": "That recovery key does not open this account.",
-  "syncErrServerFailed": "The server did not answer as expected. Try again."
+  "syncErrServerFailed": "The server did not answer as expected. Try again.",
+  "unsorted": "Unsorted",
+  "searchConditions": "Search options",
+  "searchConditionsOn": "Search options {n}",
+  "navLabel": "Folders and groups",
+  "syncSynced": "Synced",
+  "syncPending_one": "{n} change to upload",
+  "syncPending_other": "{n} changes to upload",
+  "syncFirst": "Syncing",
+  "syncPartial_one": "{n} change unreadable",
+  "syncPartial_other": "{n} changes unreadable",
+  "syncDown": "Not syncing",
+  "syncClock": "Uploads on hold",
+  "syncOut": "Signed out",
+  "syncRejoin": "Sync stopped",
+  "syncDownText": "No connection to the server since {date}. Changes stay on this device, and it retries by itself.",
+  "syncDownNeverText": "This device has not reached the server yet. Changes stay on this device, and it retries by itself.",
+  "syncClockText": "This device's clock runs ahead, so its changes are not uploaded. Set the clock right.",
+  "syncOutText": "The server signed this device out, so sync stopped.",
+  "syncRejoinText": "Encryption was reset on another device, so sync stopped.",
+  "syncRetry": "Retry now",
+  "syncSignInAgain": "Sign in again",
+  "syncEnterPassphrase": "Enter the new passphrase"
 }

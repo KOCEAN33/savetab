@@ -227,11 +227,7 @@
   </form>
 {/snippet}
 
-<main>
-  <header class="page-header">
-    <h1 class="page-total">{t('syncTitle')}</h1>
-    <nav class="page-nav"><a class="link-button" href={browser.runtime.getURL('/onetab.html')}>{t('backToSavetab')}</a></nav>
-  </header>
+<div>
 
   {#if error}<p class="notice" role="alert">{t(ERROR_TEXT[error], LENGTH)}</p>{/if}
 
@@ -347,4 +343,4 @@
       </p>
     </form>
   {/if}
-</main>
+</div>

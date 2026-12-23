@@ -1,11 +1,17 @@
 <script lang="ts">
   import type { Id, ListView, SearchQuery } from '@savetab/core';
-  import { t, tn } from '@/lib/i18n';
-  import Icon from './Icon.svelte';
+  import { t } from '@/lib/i18n';
 
-  let { query = $bindable(), view, count }: { query: SearchQuery; view: ListView; count: number | null } = $props();
+  let { query = $bindable(), view }: { query: SearchQuery; view: ListView } = $props();
 
   let showFilters = $state(false);
+  let el = $state<HTMLElement>();
+
+  /** Conditions in use, beside the text itself. */
+  const inUse = $derived(
+    [query.caseSensitive, query.wholeWords, query.starred, query.hasNotes, query.namedOnly].filter(Boolean).length +
+      [query.createdFrom, query.createdTo, query.folderId].filter((v) => v !== null).length,
+  );
 
   /** Every folder with its path, for the "restrict to a folder" filter. */
   const folders = $derived.by(() => {
@@ -31,14 +37,22 @@
   }
 </script>
 
-<div class="search">
+<svelte:window
+  onpointerdown={(e) => {
+    if (!el?.contains(e.target as Node)) showFilters = false;
+  }}
+  onkeydown={(e) => {
+    if (e.key === 'Escape') showFilters = false;
+  }}
+/>
+
+<div class="search" role="search" bind:this={el}>
   <input class="search-input" type="search" aria-label={t('search')} placeholder={t('search')} bind:value={query.text} />
-  {#if count !== null}<span class="search-count meta" role="status">{tn('matchCount', count)}</span>{/if}
-  <button class="icon-button" title={t('filters')} aria-label={t('filters')} aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}
-    ><Icon name="filter" /></button
+  <button class="search-conditions" aria-expanded={showFilters} onclick={() => (showFilters = !showFilters)}
+    >{inUse > 0 ? t('searchConditionsOn', { n: inUse }) : t('searchConditions')}</button
   >
   {#if showFilters}
-    <div class="search-filters">
+    <div class="search-filters" role="group" aria-label={t('searchConditions')}>
       <label><input type="checkbox" bind:checked={query.caseSensitive} /> {t('caseSensitive')}</label>
       <label><input type="checkbox" bind:checked={query.wholeWords} /> {t('wholeWords')}</label>
       <label><input type="checkbox" bind:checked={query.starred} /> {t('starred')}</label>
