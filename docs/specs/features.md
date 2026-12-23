@@ -133,7 +133,7 @@ savetab does not open the list at browser startup unless the option is on. It ad
 
 - OneTab's license-key, billing, and recovery-email flows. savetab's own account and sync design replaces them in `P4`.
 - OneTab features the owner judged clutter. savetab does not build them, whatever phase tag their line above carries: tasks and the Tasks view, the archived flag and the "mark archived" restore option, the quick list, "Create group or folder above / below", the two cross-location duplicate removals (within stays), and the folder column's recent list and filter.
-- OneTab's page layout. savetab's list page follows `DESIGN.md` and `docs/plans/list-redesign.md`. The left part holds "Unsorted" (the root's groups), the folders with their groups, trash, import and export, and settings with sync. The right part shows the links of the place chosen on the left. The header holds search and the sync state.
+- OneTab's page layout. savetab's list page follows `DESIGN.md`. The left part holds "Unsorted" (the root's groups), the folders with their groups, trash, import and export, and settings with sync. The right part shows the links of the place chosen on the left. The header holds search and the sync state.
 - Folders inside folders. A folder already inside another shows at the top level as "Parent / Child". "Create folder within" and "Merge into parent" have no place in a one-level tree.
 - Merging a group by dropping it on another. A group dropped there lands beside it.
 - The location chooser for a folder. A folder moves by drag or Alt+Up and Alt+Down, and its menu copies it beside itself.

@@ -105,7 +105,7 @@ components:
 
 ## Overview
 
-The owner stores links, sorts them into groups, and later restores a whole group. Links are what shows. The interface around them is gray and white, and a site's favicon is the only color on the page. `docs/plans/list-redesign/design.html` renders these values on every screen and sync state.
+The owner stores links, sorts them into groups, and later restores a whole group. Links are what shows. The interface around them is gray and white, and a site's favicon is the only color on the page. `apps/extension/e2e/shots.spec.ts` pictures the screens in `/tmp/savetab-shots`.
 
 ## Colors
 

@@ -28,6 +28,9 @@ The user asked for these on 2026-11-12, to be done later.
 - A trash row names no address and no folder, so a tab and a group that starts with it look alike.
 - The import screen shows no count of links and groups before an import or an export.
 - A selection holds links or groups, so folders move one at a time.
+- Undo ignores a lock set after the change, and undoing a copy purges the copy even when another page moved it. No original link is lost.
+- The device name can only be set at sign-in, since the server has no rename.
+- The extension icon is blue, and the design has no hue.
 - `mergeGroups` in core has no UI caller. A group dropped on another lands beside it, where OneTab merges the two.
 - Importing 12,000 lines on the import screen did not finish within 2 minutes. Not measured since the screen was rebuilt.
 

@@ -91,7 +91,7 @@ Built. Every `P1` item in `docs/specs/features.md` works in Chrome and Firefox.
 
 ### P2: v2 organization
 
-Built, in Chrome and Firefox. The steps below record what each one settled. The screens are in `docs/plans/list-redesign.md` and `DESIGN.md`.
+Built, in Chrome and Firefox. The steps below record what each one settled. `DESIGN.md` and `docs/specs/features.md` describe the screens.
 
 Steps run in this order. Each step is done when its check passes plus `pnpm test`, `pnpm test:e2e`, `pnpm check`, and `pnpm lint`. A value marked *(savetab choice)* has no observed OneTab counterpart.
 
