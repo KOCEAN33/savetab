@@ -65,6 +65,7 @@
   }
 
   let iconFailed = $state(false);
+  let iconLoaded = $state(false);
   const icon = $derived(iconFailed ? '' : iconUrl(tab));
   const shownUrl = $derived(urlText(tab.url));
 </script>
@@ -83,10 +84,17 @@
   <!-- The favicon is the row's checkbox: the pointer on it shows the box, a picked row a tick. -->
   <label class="row-icon" oncontextmenu={(e) => openSelectMenu(e, tab.id)}>
     {#if icon}
-      <img src={icon} alt="" draggable="false" loading="lazy" onerror={() => (iconFailed = true)} />
-    {:else}
-      <Icon name="globe" />
+      <img
+        class:loading={!iconLoaded}
+        src={icon}
+        alt=""
+        draggable="false"
+        loading="lazy"
+        onload={() => (iconLoaded = true)}
+        onerror={() => (iconFailed = true)}
+      />
     {/if}
+    {#if !icon || !iconLoaded}<Icon name="globe" />{/if}
     <input
       type="checkbox"
       aria-label={t('selectItem', { name: title || tab.url })}

@@ -45,6 +45,7 @@ test('the first device makes the key, shows its recovery key once, and a second 
 
 test('a passphrase typed differently twice, or too short, makes no key', async ({ first, server }) => {
   const page = await signIn(first, server, 'first');
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Choose a passphrase' })).toBeVisible();
   await page.getByLabel('Passphrase', { exact: true }).fill(PASSPHRASE);
   await page.getByLabel('Confirm passphrase').fill(`${PASSPHRASE}!`);
   await page.getByRole('button', { name: 'Turn on sync' }).click();
@@ -62,6 +63,7 @@ test('a wrong passphrase, a short one, and a wrong recovery key do not join, eac
 }) => {
   const { recoveryKey } = await createAccount(first, server);
   const other = await signIn(second, server, 'second');
+  await expect(other.getByRole('banner').getByRole('button', { name: 'Enter the passphrase' })).toBeVisible();
 
   await other.getByLabel('Passphrase').fill(`not ${PASSPHRASE}`);
   await other.getByRole('button', { name: 'Turn on sync' }).click();
@@ -208,7 +210,7 @@ test('the recovery key stays through a visit to the list, and leaving the page a
   await expect(shown).toHaveText(RECOVERY_KEY, ARGON2);
   const key = await shown.innerText();
 
-  await page.getByRole('button', { name: 'Unsorted' }).click();
+  await page.getByRole('button', { name: 'Unsorted', exact: true }).click();
   await expect(shown).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await expect(shown).toHaveText(key);

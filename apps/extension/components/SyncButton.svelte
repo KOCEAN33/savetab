@@ -5,10 +5,12 @@
   import { stateLabel } from '@/lib/sync-text';
 
   let { state, onopen }: { state: SyncState; onopen: () => void } = $props();
+
+  const STEPS = { waiting: 'syncSigningIn', create: 'syncCreateTitle', join: 'syncJoinTitle' } as const;
 </script>
 
-{#if signIn.underway}
-  <button class="sync-state" onclick={onopen}>{t('syncSigningIn')}</button>
+{#if signIn.step}
+  <button class="sync-state" onclick={onopen}>{t(STEPS[signIn.step])}</button>
 {:else if state.kind === 'out'}
   <button
     class="button"

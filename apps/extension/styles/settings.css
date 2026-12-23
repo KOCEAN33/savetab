@@ -238,3 +238,16 @@
   font-size: var(--text-meta);
   font-weight: var(--font-weight-regular);
 }
+
+@media (width <= 640px) {
+  /* A long value takes a line of its own rather than losing its end. */
+  .settings .setting:has(> select) {
+    flex-wrap: wrap;
+    gap: 0 var(--space-lg);
+  }
+
+  .setting select {
+    max-width: 100%;
+    margin-left: auto;
+  }
+}

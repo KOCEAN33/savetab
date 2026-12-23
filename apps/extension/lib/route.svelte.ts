@@ -35,6 +35,7 @@ addEventListener('popstate', () => (route.hash = location.hash.slice(1)));
 
 /**
  * `asked` is set by the header's "Sign in", which the settings screen answers by opening the login
- * window. `underway` lasts from there until the device has joined or the user cancels.
+ * window. `step` lasts from there until the device has joined or the user cancels: `create` when the
+ * account has no key yet, `join` when another device made it.
  */
-export const signIn = $state({ asked: false, underway: false });
+export const signIn = $state<{ asked: boolean; step?: 'waiting' | 'create' | 'join' }>({ asked: false });

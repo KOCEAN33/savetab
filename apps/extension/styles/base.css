@@ -9,6 +9,12 @@ body {
   line-height: var(--line-height-body);
 }
 
+/* Korean breaks between words, as English does. */
+:root:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 button,
 input,
 select,

@@ -50,8 +50,10 @@ function twice(passphrase: string, repeated: string): string {
  * settings screen, so a visit to the list in between loses neither a login nor a recovery key.
  */
 class AccountFlow {
-  /** `create` when the account has no key yet, `join` when another device made it. */
-  step = $state<'waiting' | 'create' | 'join'>();
+  get step() {
+    return signIn.step;
+  }
+
   /** A recovery key made on this device. Nothing stores it, so it shows once, until the user confirms. */
   madeKey = $state<string>();
   /** Joined by the recovery key, so the user may no longer know the passphrase. */
@@ -91,10 +93,9 @@ class AccountFlow {
     }
   }
 
-  #goTo(step: AccountFlow['step'], login?: Login): void {
-    this.step = step;
+  #goTo(step: typeof signIn.step, login?: Login): void {
+    signIn.step = step;
     this.#login = login;
-    signIn.underway = step !== undefined;
   }
 
   #showKey(key: string): void {

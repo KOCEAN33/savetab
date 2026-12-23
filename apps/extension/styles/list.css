@@ -295,6 +295,12 @@
   box-shadow: 0 0 0 2px var(--color-favicon-plate); /* stylelint-disable-line declaration-property-value-allowed-list -- the plate of DESIGN.md Colors, not depth */
 }
 
+/* The globe stands in until the site answers. */
+.row-icon img.loading {
+  position: absolute;
+  opacity: 0;
+}
+
 .row-icon input {
   position: absolute;
   inset: -1px;
@@ -547,8 +553,14 @@
   font-weight: var(--font-weight-bold);
 }
 
-.dragging .float-bar {
+/* Row actions have no use while something is held, so the address stays. */
+.dragging .float-bar,
+.dragging .tab-actions {
   visibility: hidden;
+}
+
+.dragging .tab .tab-url {
+  visibility: visible;
 }
 
 .menu {
