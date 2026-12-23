@@ -122,7 +122,7 @@ The default is the first value in each row, as observed on a fresh OneTab 2.24 i
 | Theme | automatic / light / dark, switched from the page header | P3 |
 | Language | browser locale, ko and en first | P3 |
 
-savetab adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
+savetab does not open the list at browser startup unless the option is on. It adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
 
 ## Robustness
 
