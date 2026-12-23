@@ -93,13 +93,17 @@ export async function requestTokens(
  */
 function refresh(login: Login, used: Tokens): Promise<Tokens> {
   return navigator.locks.request('savetab-refresh', async () => {
+    // The stored account can be another device's: one the server signed out, while the user signs in again.
     const stored = await syncAccount();
-    if (stored && stored.refreshToken !== used.refreshToken) return stored;
+    const joined = stored?.deviceId === login.deviceId;
+    if (joined && stored.refreshToken !== used.refreshToken) return stored;
     const { accessToken, refreshToken } = await requestTokens(login, {
       grant_type: 'refresh_token',
       refresh_token: used.refreshToken,
     });
-    await saveTokens({ accessToken, refreshToken });
+    // Before the join only `login` holds the tokens, and the next step makes its own `client` from it.
+    if (joined) await saveTokens({ accessToken, refreshToken });
+    else Object.assign(login, { accessToken, refreshToken });
     return { accessToken, refreshToken };
   });
 }

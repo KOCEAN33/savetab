@@ -111,7 +111,7 @@ export default defineBackground(() => {
     if (change.url) void refreshExcludeItem();
   });
   browser.windows.onFocusChanged.addListener(() => void refreshExcludeItem());
-  // liveQuery also sees writes from the OneTab and options pages.
+  // liveQuery also sees writes from the list page.
   liveQuery(() => db.items.get(SETTINGS_ID)).subscribe(() => void refreshExcludeItem());
   // Ceiling: every write rereads the whole list to rebuild "Send this tab to". Switch to a
   // query over groups if large lists make the background worker busy.

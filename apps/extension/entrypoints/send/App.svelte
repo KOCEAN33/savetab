@@ -2,10 +2,11 @@
   import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { browser, type Browser } from 'wxt/browser';
-  import { ListView, normalizeUrl, type Group, type Id, type ItemRecord } from '@savetab/core';
+  import { ListView, normalizeUrl, type Id, type ItemRecord } from '@savetab/core';
   import { hostnameOf, storeChosen } from '@/lib/capture';
   import { db } from '@/lib/db';
   import { t, tn } from '@/lib/i18n';
+  import { groupName } from '@/lib/names';
   import { duplicateTabIds, shownTabs, storedTabIds } from '@/lib/popup';
   import { recentItem } from '@/lib/recent';
 
@@ -44,14 +45,13 @@
   let groupQuery = $state('');
   let groupId = $state<Id | null>(null);
 
-  const groupLabel = (g: Group) => g.title || tn('tabCount', view.tabs(g.id).length);
   /** Recent destinations first, then the other groups that are not locked, matching the search. */
   const destinations = $derived.by(() => {
     const open = view.groups(null).filter((g) => !g.locked);
     const first = recent.flatMap((id) => open.find((g) => g.id === id) ?? []);
     const q = groupQuery.trim().toLowerCase();
     return [...first, ...open.filter((g) => !first.includes(g))].filter(
-      (g) => !q || groupLabel(g).toLowerCase().includes(q),
+      (g) => !q || groupName(view, g).toLowerCase().includes(q),
     );
   });
 
@@ -84,7 +84,7 @@
 />
 
 <main class="popup-main">
-  <details class="popup-filters">
+  <details class="popup-filters disclosure">
     <summary>
       <span>{t('popupFilters')}</span>
       {#if tabs.length > shown.length}<span class="meta">{tn('popupHidden', tabs.length - shown.length)}</span>{/if}
@@ -139,7 +139,7 @@
         bind:value={groupQuery}
       />
       <select aria-label={t('popupGroup')} size="4" bind:value={groupId}>
-        {#each destinations as g (g.id)}<option value={g.id}>{groupLabel(g)}</option>{/each}
+        {#each destinations as g (g.id)}<option value={g.id}>{groupName(view, g)}</option>{/each}
       </select>
     {/if}
   </fieldset>

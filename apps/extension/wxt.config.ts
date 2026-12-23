@@ -29,7 +29,7 @@ export default defineConfig({
     ],
     optional_permissions: [...(mode === 'e2e' ? [] : ['bookmarks']), ...(browser === 'firefox' ? [] : ['readingList'])],
     omnibox: { keyword: '11' },
-    // Each browser's default extension-page policy plus 'wasm-unsafe-eval', which the account page's
+    // Each browser's default extension-page policy plus 'wasm-unsafe-eval', which the settings screen's
     // Argon2id (hash-wasm) needs.
     content_security_policy: {
       extension_pages:

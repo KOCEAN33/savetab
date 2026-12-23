@@ -46,13 +46,23 @@ export const RECOVERY_KEY = /^([0-9A-HJKMNP-TV-Z]{4}-){12}[0-9A-HJKMNP-TV-Z]{4}$
 /** Argon2id at 64 MiB runs before the page answers a passphrase step. */
 export const ARGON2 = { timeout: 15_000 };
 
-/** Open the profile's sync page and sign in. The e2e server's issuer logs every visitor in as one user. */
+/** The first card of the settings: the sync state, or the sign-in step under way. */
+export const syncCard = (page: Page) => page.getByRole('region', { name: 'Sync' });
+
+/** Open the rows of the devices, the passphrase, and the recovery key. */
+export async function openDevices(page: Page): Promise<void> {
+  await page.getByText('Devices and encryption').click();
+}
+
+/** Open the profile's settings and sign in. The e2e server's issuer logs every visitor in as one user. */
 export async function signIn(p: Profile, server: string, deviceName: string): Promise<Page> {
   await p.worker.evaluate((url) => chrome.storage.local.set({ e2eSyncServer: url }), server);
   const page = await p.context.newPage();
-  await page.goto(`chrome-extension://${new URL(p.worker.url()).host}/account.html`);
-  await page.getByLabel('Device name').fill(deviceName);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.goto(`chrome-extension://${new URL(p.worker.url()).host}/onetab.html#settings`);
+  const card = syncCard(page);
+  await card.getByRole('button', { name: 'Device name' }).click();
+  await card.getByLabel('Device name').fill(deviceName);
+  await card.getByRole('button', { name: 'Sign in' }).click();
   return page;
 }
 
@@ -63,21 +73,23 @@ export async function enterNewPassphrase(page: Page, passphrase: string, submit:
   await page.getByRole('button', { name: submit }).click();
 }
 
-/** Sign in as the account's first device with `passphrase`, and return its page and the recovery key it shows. */
+/** Sign in as the account's first device with `passphrase`, save the recovery key it shows, and return its page and the key. */
 export async function createAccount(p: Profile, server: string, passphrase = PASSPHRASE): Promise<{ page: Page; recoveryKey: string }> {
   const page = await signIn(p, server, 'first');
   await enterNewPassphrase(page, passphrase, 'Turn on sync');
   const shown = page.locator('.recovery-key');
   await expect(shown).toHaveText(RECOVERY_KEY, ARGON2);
-  return { page, recoveryKey: await shown.innerText() };
+  const recoveryKey = await shown.innerText();
+  await page.getByRole('button', { name: 'I saved it' }).click();
+  return { page, recoveryKey };
 }
 
 /** Sign in to an account another device made, and join by its passphrase. */
 export async function joinAccount(p: Profile, server: string, deviceName: string, passphrase = PASSPHRASE): Promise<Page> {
   const page = await signIn(p, server, deviceName);
   await page.getByLabel('Passphrase').fill(passphrase);
-  await page.getByRole('button', { name: 'Join' }).click();
-  await expect(page.getByRole('heading', { name: 'Encryption' })).toBeVisible(ARGON2);
+  await page.getByRole('button', { name: 'Turn on sync' }).click();
+  await expect(page.getByText('Devices and encryption')).toBeVisible(ARGON2);
   return page;
 }
 

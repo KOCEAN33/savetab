@@ -88,7 +88,7 @@ export const db = new SavetabDb();
 const SYNC_STATE = ['sync', 'syncCursor', 'syncStatus', 'syncedAt', 'snapshotSeq', 'skippedOps'];
 
 // An account joined before the account key had generations holds a data key no server accepts.
-// Leaving it keeps every list record; the user joins again on the account page. A ready handler
+// Leaving it keeps every list record; the user joins again on the settings screen. A ready handler
 // reaches the database only through its `vip` handle, and is sticky so a reopened database runs it too.
 db.on(
   'ready',

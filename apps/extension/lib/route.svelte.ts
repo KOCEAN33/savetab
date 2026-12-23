@@ -33,5 +33,8 @@ class Route {
 export const route = new Route();
 addEventListener('popstate', () => (route.hash = location.hash.slice(1)));
 
-/** Set by the header's "Sign in", which the settings screen answers by opening the login window. */
-export const signIn = $state({ asked: false });
+/**
+ * `asked` is set by the header's "Sign in", which the settings screen answers by opening the login
+ * window. `underway` lasts from there until the device has joined or the user cancels.
+ */
+export const signIn = $state({ asked: false, underway: false });

@@ -11,6 +11,8 @@ import {
   wrapWithRecoveryKey,
 } from '@savetab/core';
 import {
+  PASSPHRASE_MAX_LENGTH,
+  PASSPHRASE_MIN_LENGTH,
   PassphraseLengthError,
   unwrapWithPassphrase,
   wrapWithPassphrase,
@@ -28,14 +30,16 @@ export type AccountErrorCode =
   | 'passphraseMismatch'
   | 'serverFailed';
 
-/** A failure the account page shows in its own words. */
+export const PASSPHRASE_LENGTH = { min: PASSPHRASE_MIN_LENGTH, max: PASSPHRASE_MAX_LENGTH };
+
+/** A failure the sync steps show in their own words. */
 export class AccountError extends Error {
   constructor(readonly code: AccountErrorCode) {
     super(code);
   }
 }
 
-/** The code the page shows for any failure of an account step. */
+/** The code the sync steps show for any failure of an account step. */
 export function accountErrorCode(err: unknown): AccountErrorCode {
   if (err instanceof AccountError) return err.code;
   if (err instanceof PassphraseLengthError) return 'passphraseLength';
@@ -82,8 +86,11 @@ async function syncServer(): Promise<string> {
   return (stored[E2E_SERVER_KEY] as string | undefined) ?? SYNC_SERVER;
 }
 
-/** Open the server's login window and trade the code it ends with for this device's tokens. */
-export async function logIn(deviceName: string): Promise<Login> {
+/**
+ * Open the server's login window and trade the code it ends with for this device's tokens. The
+ * browser has no way to close that window, so a canceled login that still ends makes no device.
+ */
+export async function logIn(deviceName: string, canceled: AbortSignal): Promise<Login> {
   const server = { serverUrl: await syncServer() };
   const verifier = base64Url(randomKey());
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
@@ -99,7 +106,7 @@ export async function logIn(deviceName: string): Promise<Login> {
     .catch(() => undefined);
   const answer = new URL(landed ?? 'about:blank').searchParams;
   const code = answer.get('code');
-  if (!code || answer.get('state') !== state) throw new AccountError('loginFailed');
+  if (canceled.aborted || !code || answer.get('state') !== state) throw new AccountError('loginFailed');
   const grant = { grant_type: 'authorization_code', code, code_verifier: verifier, device_name: deviceName };
   return { ...server, ...(await requestTokens(server, grant)) };
 }
@@ -262,7 +269,7 @@ export async function listDevices(account: SyncAccount): Promise<Device[]> {
   return devices.map((d) => ({ id: d.id, name: d.name, createdAt: Date.parse(d.created_at), current: d.current }));
 }
 
-export async function revokeDevice(account: SyncAccount, id: string): Promise<void> {
+export async function revokeDevice(account: Login, id: string): Promise<void> {
   await client(account)(`/v2/devices/${id}`, { method: 'DELETE' });
 }
 

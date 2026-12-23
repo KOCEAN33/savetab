@@ -100,7 +100,6 @@
     {
       "files": [
         "**/apps/extension/lib/account.ts",
-        "**/apps/extension/components/AccountPanel.svelte",
         "**/apps/extension/e2e/**",
         "**/apps/extension/e2e-firefox/**"
       ],

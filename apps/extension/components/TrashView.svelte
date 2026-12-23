@@ -2,6 +2,7 @@
   import { emptyTrash, restoreFromTrash, type ItemRecord, type ListView, type Tab } from '@savetab/core';
   import { transact } from '@/lib/db';
   import { t, tn } from '@/lib/i18n';
+  import { dateTime } from '@/lib/sync-text';
 
   let { view }: { view: ListView } = $props();
 
@@ -40,7 +41,7 @@
               <span class="trash-first">{l.name}</span>
               {#if l.more}<span class="trash-more">{l.more}</span>{/if}
             </span>
-            <span class="meta">{t('trashedAt', { kind: KIND_LABEL[r.kind ?? 'tab']!, date: new Date(r.trashedAt ?? 0).toLocaleString() })}</span>
+            <span class="meta">{t('trashedAt', { kind: KIND_LABEL[r.kind ?? 'tab']!, date: dateTime(r.trashedAt ?? 0) })}</span>
           </span>
           <button class="link-button" onclick={() => transact((tx) => restoreFromTrash(tx, [r.id]))}>{t('moveBack')}</button>
         </li>

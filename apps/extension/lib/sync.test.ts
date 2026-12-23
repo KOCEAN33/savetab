@@ -774,6 +774,25 @@ describe('client', () => {
     expect(refreshes()).toHaveLength(1);
     expect(await syncAccount()).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
   });
+
+  // A device the server signed out logs in again while its old account is still stored.
+  it('refreshes a login that has not joined with its own token, once, and leaves the stored account as it is', async () => {
+    const old = { ...account, deviceId: 'dev-old', accessToken: 'access-old', refreshToken: 'refresh-old' };
+    await joinSync(old);
+    const login = {
+      serverUrl: SERVER,
+      userId: USER,
+      deviceId: 'dev-new',
+      accessToken: 'access-expired',
+      refreshToken: 'refresh-1',
+    };
+
+    await client(login)('/v2/ops?after=0');
+    await client(login)('/v2/ops?after=0');
+
+    expect(refreshes()).toHaveLength(1);
+    expect(await syncAccount()).toEqual(old);
+  });
 });
 
 describe('listAll', () => {
