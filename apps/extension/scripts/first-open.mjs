@@ -36,7 +36,7 @@ const extensions = [
     group: '.group',
     async seed(page) {
       await page.locator('textarea:not([readonly])').fill(groups.map((g) => g.join('\n')).join('\n\n'));
-      await page.locator('button.button-primary').first().click();
+      await page.locator('.io-actions button').first().click();
     },
   },
   {
