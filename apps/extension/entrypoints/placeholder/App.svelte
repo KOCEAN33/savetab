@@ -10,10 +10,12 @@
   }
 </script>
 
-<main>
-  <p>{t('placeholderMessage')}</p>
-  <p class="row">
-    <input class="placeholder-url" type="text" readonly aria-label={t('placeholderAddress')} value={url} />
-    <button class="button button-primary" onclick={copy}>{copied ? t('copied') : t('copy')}</button>
-  </p>
+<main class="placeholder">
+  <div class="placeholder-card">
+    <p>{t('placeholderMessage')}</p>
+    <div class="placeholder-line">
+      <input type="text" readonly aria-label={t('placeholderAddress')} value={url} />
+      <button class="button button-primary" onclick={copy}>{copied ? t('copied') : t('copy')}</button>
+    </div>
+  </div>
 </main>

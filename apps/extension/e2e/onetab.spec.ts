@@ -122,12 +122,19 @@ test('dragging a ticked tab carries the other ticked tabs with it', async ({ con
 
 test('imports "URL | Title" text and exports it back', async ({ context, extensionId }) => {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
   const text = 'https://a.example/ | A\nhttps://b.example/\n\nhttps://c.example/ | C\n';
   await page.getByRole('textbox', { name: 'Links to import' }).fill(text);
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Imported 3 tabs in 2 groups.');
   await expect(page.getByRole('textbox', { name: 'Exported links' })).toHaveValue(text);
+
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async (s) => void (document.body.dataset.copied = s);
+  });
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', text);
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
 });
 
 test('Remove duplicates in the list head keeps one copy of each URL across groups', async ({ context, worker, extensionId }) => {

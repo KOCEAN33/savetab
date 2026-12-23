@@ -65,7 +65,7 @@
         <!-- Loaded on demand: Argon2id comes with the sync steps, and the list must paint first. -->
         {#await import('@/components/SettingsView.svelte') then { default: SettingsView }}<SettingsView />{/await}
       {:else if shown === 'io'}
-        <IoView />
+        <IoView {view} />
       {:else if shown === 'trash'}
         <TrashView {view} />
       {:else if $records}

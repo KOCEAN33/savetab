@@ -61,7 +61,7 @@ test('"Restore in a new window" sticks to the group until "Use default restore"'
 
 test('a URL the browser refuses opens the placeholder page and stays listed', async ({ context, extensionId }) => {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
   await page.getByRole('textbox', { name: 'Links to import' }).fill('chrome://crash | Crash page');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('status').first()).toHaveText('Imported 1 tab in 1 group.');
