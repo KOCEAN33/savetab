@@ -91,33 +91,78 @@ export function openUrls(context: BrowserContext): string[] {
 }
 
 /**
- * Press on `from` and move to just below the middle of `to`, keeping the button down.
- * svelte-dnd-action samples the pointer on a timer, so the pointer moves at human speed and
- * rests on the target.
+ * An open list page holding `groups` in order, each a list of link titles, put there as links
+ * dropped from another page. "A" links to https://a.example/.
  */
-export async function dragOver(page: Page, from: Locator, to: Locator, grabX = 20): Promise<void> {
+export async function listWith(context: BrowserContext, extensionId: string, groups: string[][]): Promise<Page> {
+  const list = await context.newPage();
+  await list.goto(`chrome-extension://${extensionId}/onetab.html`);
+  for (const [i, titles] of [...groups].reverse().entries()) {
+    await list.locator('.list-page').evaluate((el, titles) => {
+      const data = new DataTransfer();
+      data.setData('text/html', titles.map((t) => `<a href="https://${t.toLowerCase()}.example/">${t}</a>`).join(' '));
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }, titles);
+    await expect(list.locator('.group')).toHaveCount(i + 1);
+  }
+  return list;
+}
+
+/** The link titles of each group on screen, such as ['A B', 'C']. */
+export function shownGroups(list: Page): Promise<string[]> {
+  return list
+    .locator('main .group')
+    .evaluateAll((all) => all.map((g) => [...g.querySelectorAll('.tab-link')].map((a) => a.textContent).join(' ')));
+}
+
+export const treeRow = (list: Page, name: string) =>
+  list.locator('.tree-row').filter({ has: list.locator('.tree-name', { hasText: name }) }).first();
+
+export const linkRow = (list: Page, title: string) => list.locator('main .tab').filter({ has: list.locator('.tab-link', { hasText: title.length === 1 ? new RegExp(`^${title}$`) : title }) });
+
+export async function newFolder(list: Page, name: string): Promise<void> {
+  await list.getByRole('button', { name: 'New folder' }).click();
+  await list.getByRole('textbox', { name: 'Folder name' }).fill(name);
+  await list.keyboard.press('Enter');
+  await expect(treeRow(list, name)).toBeVisible();
+}
+
+/** Press on the left part of `from` and move to a point of `to`, `y` of its height down, keeping the button down. */
+export async function dragOver(page: Page, from: Locator, to: Locator, y = 0.5): Promise<void> {
   const a = (await from.boundingBox())!;
-  const b = (await to.boundingBox())!;
-  const start = { x: a.x + Math.min(grabX, a.width / 2), y: a.y + a.height / 2 };
-  const end = { x: b.x + Math.min(grabX, b.width / 2), y: b.y + b.height / 2 + 2 };
-  await page.mouse.move(start.x, start.y);
+  await page.mouse.move(a.x + Math.min(60, a.width / 2), a.y + a.height / 2);
   await page.mouse.down();
-  for (let i = 1; i <= 20; i++) {
-    await page.mouse.move(start.x + ((end.x - start.x) * i) / 20, start.y + ((end.y - start.y) * i) / 20);
-    await page.waitForTimeout(30);
-  }
-  for (let i = 0; i < 5; i++) {
-    await page.mouse.move(end.x, end.y + (i % 2));
-    await page.waitForTimeout(30);
-  }
+  await moveTo(page, to, y);
+}
+
+export async function moveTo(page: Page, to: Locator, y = 0.5): Promise<void> {
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(b.x + Math.min(60, b.width / 2), b.y + b.height * y, { steps: 3 });
 }
 
 export async function drop(page: Page): Promise<void> {
   await page.mouse.up();
 }
 
-/** Drag `from` to just below the middle of `to` and drop it there. */
-export async function drag(page: Page, from: Locator, to: Locator, grabX = 20): Promise<void> {
-  await dragOver(page, from, to, grabX);
+/** Drag `from` to a point of `to` and drop it there. */
+export async function drag(page: Page, from: Locator, to: Locator, y = 0.5): Promise<void> {
+  await dragOver(page, from, to, y);
   await drop(page);
+}
+
+/** Read or write a record of the list's table past the extension. An open page shows a write after a reload. */
+export function storedItem(page: Page, action: 'get' | 'put', value: unknown): Promise<any> {
+  return page.evaluate(
+    ([action, value]) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('savetab');
+        open.addEventListener('success', () => {
+          const store = open.result.transaction('items', 'readwrite').objectStore('items');
+          const request = action === 'get' ? store.get(value as string) : store.put(value);
+          request.addEventListener('success', () => (open.result.close(), resolve(request.result)));
+          request.addEventListener('error', () => reject(request.error));
+        });
+      }),
+    [action, value] as const,
+  );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryStore } from '../src/memory';
-import { createFolder, editTab, moveItems, storeTabs } from '../src/mutations';
+import { createFolder, editTab, moveItems, storeTabs, trashItems } from '../src/mutations';
 import { ListView } from '../src/view';
 import { defaultSettings, type ItemRecord } from '../src/model';
 
@@ -42,6 +42,18 @@ describe('ListView', () => {
     expect(v.tabCount(outer)).toBe(2);
     expect(v.tabCount(null)).toBe(2);
     expect(v.path(g).map((i) => i.id)).toEqual([outer, inner]);
+  });
+
+  it('keeps the tabs a trashed group holds in display order, trashed ones included', async () => {
+    const s = new MemoryStore('dev1');
+    const g = (await s.transact((tx) => storeTabs(tx, [tab('a'), tab('b'), tab('c')], settings)))!;
+    const [a, , c] = (await viewOf(s)).tabs(g);
+    await s.transact((tx) => moveItems(tx, [c!.id], g, a!.id));
+    await s.transact((tx) => trashItems(tx, [a!.id]));
+    await s.transact((tx) => trashItems(tx, [g]));
+
+    const urls = (await viewOf(s)).trashedTabs(g).map((x) => x.url);
+    expect(urls).toEqual(['https://c.example/', 'https://a.example/', 'https://b.example/']);
   });
 
   it('reads a group stored before restore options existed with the default options', () => {

@@ -1,91 +1,86 @@
 <script lang="ts">
-  import { trashItems, updateItem, type Id, type ItemPatch, type ListView, type Tab } from '@savetab/core';
+  import { updateItem, type Id, type ListView, type SearchResult } from '@savetab/core';
   import { copyLinks } from '@/lib/clipboard';
+  import { groupsOf } from '@/lib/drop-target';
+  import { t } from '@/lib/i18n';
   import { clickIntent, restoreSelected } from '@/lib/restore';
   import { selectCommand, type SelectCommand } from '@/lib/selection';
-  import { act, choose, selectMenu, selection, ticked } from '@/lib/ui.svelte';
-  import { t } from '@/lib/i18n';
+  import { act, chooser, picked, pickOnly, selectMenu, selection, trash } from '@/lib/ui.svelte';
+  import Menu, { pointAnchor } from './Menu.svelte';
 
-  let { view, order }: { view: ListView; order: Id[] } = $props();
+  let { view, place, results }: { view: ListView; place: Id | null; results: SearchResult | null } = $props();
 
-  const items = $derived(ticked(view));
-
-  /** Tabs of the selection, each once, in list order. */
-  const tabs = $derived.by(() => {
-    const seen = new Set<Id>();
-    const out: Tab[] = [];
-    const add = (t: Tab) => !seen.has(t.id) && (seen.add(t.id), out.push(t));
-    for (const item of items) {
-      if (item.kind === 'tab') add(item);
-      else for (const g of item.kind === 'group' ? [item] : view.groups(item.id)) view.tabs(g.id).forEach(add);
-    }
-    return out;
-  });
+  const items = $derived(picked(view));
+  const ids = $derived(items.map((i) => i.id));
+  const tabs = $derived(items.flatMap((i) => (i.kind === 'group' ? view.tabs(i.id) : i.kind === 'tab' ? [i] : [])));
+  const sources = $derived(new Set(tabs.map((x) => x.parentId)).size);
 
   function done(fn: () => unknown) {
-    fn();
+    void fn();
     selection.clear();
   }
 
-  function setAll(patch: ItemPatch) {
-    const ids = items.filter((i) => i.kind !== 'folder').map((i) => i.id);
-    done(() =>
-      act(async (tx) => {
-        for (const id of ids) await updateItem(tx, id, patch);
-      }),
-    );
-  }
-
-  function trash() {
-    const ids = items.map((i) => i.id);
-    done(() => act((tx) => trashItems(tx, ids)));
+  /** The rows of the clicked one's kind in the open place or the search, top to bottom. */
+  function order(kind: 'tab' | 'group'): Id[] {
+    if (results) return results.groups.flatMap((r) => (kind === 'group' ? [r.group.id] : r.tabs.map((x) => x.id)));
+    const open = place === null ? undefined : view.get(place);
+    const groups = open?.kind === 'group' ? [open.id] : groupsOf(view, open?.id ?? null).map((g) => g.id);
+    return kind === 'group' ? groups : groups.flatMap((g) => view.tabs(g).map((x) => x.id));
   }
 
   function command(c: SelectCommand) {
-    const next = selectCommand(c, order, selection, selectMenu.id!);
-    selection.clear();
-    for (const id of next) selection.add(id);
+    const at = selectMenu.id!;
+    const kind = view.get(at)?.kind === 'group' ? 'group' : 'tab';
+    const same = items.filter((i) => i.kind === kind).map((i) => i.id);
+    pickOnly(kind, selectCommand(c, order(kind), new Set(same), at));
     selectMenu.id = null;
   }
 
-  const COMMANDS: [SelectCommand, string][] = [
-    ['all', t('selectAll')],
-    ['none', t('deselectAll')],
-    ['invert', t('invertSelection')],
-    ['allExcept', t('selectAllExcept')],
-    ['thisAndAbove', t('selectThisAndAbove')],
-    ['thisAndBelow', t('selectThisAndBelow')],
-  ];
+  const COMMANDS = [
+    ['all', 'selectAll'],
+    ['none', 'deselectAll'],
+    ['invert', 'invertSelection'],
+    ['allExcept', 'selectAllExcept'],
+    ['thisAndAbove', 'selectThisAndAbove'],
+    ['thisAndBelow', 'selectThisAndBelow'],
+  ] as const satisfies [SelectCommand, string][];
 </script>
 
-<svelte:window
-  onclick={(e) => {
-    if (selectMenu.id && !(e.target as Element).closest('.select-menu')) selectMenu.id = null;
-  }}
-  onkeydown={(e) => {
-    if (e.key === 'Escape') selectMenu.id = null;
-  }}
-/>
-
 {#if selectMenu.id}
-  <div class="menu select-menu" role="menu" style:left="{selectMenu.x}px" style:top="{selectMenu.y}px">
-    {#each COMMANDS as [c, label] (c)}
-      <button role="menuitem" onclick={() => command(c)}>{label}</button>
-    {/each}
-  </div>
+  {#key [selectMenu.x, selectMenu.y].join()}
+    <Menu anchor={pointAnchor(selectMenu.x, selectMenu.y)} onclose={() => (selectMenu.id = null)}>
+      {#each COMMANDS as [c, label] (c)}
+        <button role="menuitem" onclick={() => command(c)}>{t(label)}</button>
+      {/each}
+    </Menu>
+  {/key}
 {/if}
 
 {#if items.length > 0}
-  <div class="selection-bar" role="toolbar" aria-label={t('selection')}>
-    <span>{t('selectedCount', { n: items.length })}</span>
+  <div class="float-bar" role="toolbar" aria-label={t('selection')}>
+    <span>
+      {sources > 1 && items[0]!.kind === 'tab'
+        ? t('selectedFrom', { n: items.length, from: sources })
+        : t('selectedCount', { n: items.length })}
+    </span>
     <button class="link-button" onclick={(e) => done(() => restoreSelected(tabs, clickIntent(e, view.settings), view.settings))}>
       {t('restore')}
     </button>
-    <button class="link-button" onclick={() => choose(items, 'move') && selection.clear()}>{t('menuMove')}</button>
-    <button class="link-button" onclick={() => choose(items, 'copy') && selection.clear()}>{t('menuCopy')}</button>
-    <button class="link-button" onclick={() => setAll({ star: true })}>{t('star')}</button>
+    <button class="link-button" onclick={() => done(() => Object.assign(chooser, { ids, mode: 'move' }))}>{t('menuMove')}</button>
+    <button class="link-button" onclick={() => done(() => Object.assign(chooser, { ids, mode: 'copy' }))}>{t('menuCopy')}</button>
+    <button
+      class="link-button"
+      onclick={() => {
+        const all = ids;
+        done(() =>
+          act(async (tx) => {
+            for (const id of all) await updateItem(tx, id, { star: true });
+          }),
+        );
+      }}>{t('star')}</button
+    >
     <button class="link-button" onclick={() => copyLinks(view, items)}>{t('copyLinks')}</button>
-    <button class="link-button" onclick={trash}>{t('moveToTrash')}</button>
+    <button class="link-button" onclick={() => trash(items)}>{t('moveToTrash')}</button>
     <button class="link-button" onclick={() => selection.clear()}>{t('clear')}</button>
   </div>
 {/if}

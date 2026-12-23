@@ -1,28 +1,30 @@
 <script lang="ts">
-  import { liveQuery } from 'dexie';
   import { SvelteSet } from 'svelte/reactivity';
   import { browser, type Browser } from 'wxt/browser';
   import {
     exportText,
     importBookmarks,
     importGroups,
-    ListView,
     parseImportText,
     type BookmarkFolder,
-    type ItemRecord,
+    type ListView,
   } from '@savetab/core';
-  import { db, transact } from '@/lib/db';
+  import { transact } from '@/lib/db';
   import { t, tn } from '@/lib/i18n';
   import { linksFromHtml } from '@/lib/links-in';
 
-  const records = liveQuery(() => db.items.toArray());
+  let { view }: { view: ListView } = $props();
 
-  const exported = $derived.by(() => {
-    const view = new ListView(($records ?? []) as ItemRecord[]);
-    return exportText(view.groups(null).map((g) => view.tabs(g.id).map((t) => ({ url: t.url, title: view.title(t) }))));
-  });
+  const exported = $derived(
+    exportText(view.groups(null).map((g) => view.tabs(g.id).map((t) => ({ url: t.url, title: view.title(t) })))),
+  );
+  let copiedText = $state<string>();
 
-  const importHint = t('importHint').split('{format}');
+  async function copyExport() {
+    const text = exported;
+    await navigator.clipboard.writeText(text);
+    copiedText = text;
+  }
 
   let input = $state('');
   let result = $state('');
@@ -53,13 +55,15 @@
 
   let bookmarkRoots = $state<BookmarkNode[] | null>(null);
   const chosen = new SvelteSet<string>();
-  let bookmarkResult = $state('');
 
   /** `bookmarks` is optional, so the request runs first in the click, while the user gesture lasts. */
   async function loadBookmarks() {
-    if (!(await browser.permissions.request({ permissions: ['bookmarks'] }))) return;
+    if (!(await browser.permissions.request({ permissions: ['bookmarks'] }))) {
+      result = t('bookmarksRefused');
+      return;
+    }
     bookmarkRoots = (await browser.bookmarks.getTree())[0]?.children ?? [];
-    bookmarkResult = '';
+    result = '';
   }
 
   const isFolder = (n: BookmarkNode) => n.url === undefined;
@@ -77,8 +81,9 @@
     const picked: BookmarkNode[] = [];
     const walk = (nodes: BookmarkNode[]) => {
       for (const n of nodes.filter(isFolder)) {
+        // A chosen folder brings its sub-folders along.
         if (chosen.has(n.id)) picked.push(n);
-        walk(n.children ?? []);
+        else walk(n.children ?? []);
       }
     };
     walk(bookmarkRoots ?? []);
@@ -86,88 +91,77 @@
     await transact(async (tx) => {
       for (const n of [...picked].reverse()) await importBookmarks(tx, toFolder(n));
     });
-    bookmarkResult = t('importedFolders', { folders: tn('folderCount', picked.length) });
+    result = t('importedFolders', { folders: tn('folderCount', picked.length) });
     chosen.clear();
   }
 
   /** Chrome only. The API appears once the optional permission is granted. */
   const hasReadingList = !import.meta.env.FIREFOX;
-  let readingResult = $state('');
-
   async function importReadingList() {
-    if (!(await browser.permissions.request({ permissions: ['readingList'] }))) return;
+    if (!(await browser.permissions.request({ permissions: ['readingList'] }))) {
+      result = t('readingListRefused');
+      return;
+    }
     const entries = await browser.readingList.query({});
     if (entries.length === 0) {
-      readingResult = t('readingListEmpty');
+      result = t('readingListEmpty');
       return;
     }
     await transact((tx) => importGroups(tx, [entries.map((e) => ({ url: e.url, title: e.title, favIconUrl: '' }))]));
-    readingResult = t('imported', { tabs: tn('tabCount', entries.length), groups: tn('groupCount', 1) });
+    result = t('imported', { tabs: tn('tabCount', entries.length), groups: tn('groupCount', 1) });
   }
 </script>
 
-{#snippet folderTree(nodes: BookmarkNode[])}
+{#snippet folderTree(nodes: BookmarkNode[], within: boolean)}
   <ul class="bookmark-tree">
     {#each nodes.filter(isFolder) as n (n.id)}
       <li>
         <label>
           <input
             type="checkbox"
-            checked={chosen.has(n.id)}
+            checked={within || chosen.has(n.id)}
+            disabled={within}
             onchange={(e) => (e.currentTarget.checked ? chosen.add(n.id) : chosen.delete(n.id))}
           />
           {n.title}
         </label>
-        {@render folderTree(n.children ?? [])}
+        {@render folderTree(n.children ?? [], within || chosen.has(n.id))}
       </li>
     {/each}
   </ul>
 {/snippet}
 
-<main>
-  <header class="page-header">
-    <h1 class="page-total">{t('importExportTitle')}</h1>
-    <nav class="page-nav"><a class="link-button" href={browser.runtime.getURL('/onetab.html')}>{t('backToSavetab')}</a></nav>
-  </header>
-
-  <h2 class="section-title">{t('exportTitle')}</h2>
-  <p class="meta">{t('exportHint')}</p>
-  <textarea class="text-block" readonly aria-label={t('exportedLinks')} value={exported}></textarea>
-
-  <h2 class="section-title">{t('importTitle')}</h2>
-  <p class="meta">{importHint[0]}<code>URL | Title</code>{importHint[1]}</p>
+<section class="io" aria-label={t('importExport')}>
+  <h2>{t('importTitle')}</h2>
   <textarea
-    class="text-block"
+    class="io-text"
+    rows="5"
     aria-label={t('linksToImport')}
+    placeholder={t('importPlaceholder')}
     bind:value={input}
     oninput={() => (result = '')}
     onpaste={pasteRich}
   ></textarea>
-  <p class="row">
-    <button class="button button-primary" onclick={runImport}>{t('import')}</button>
-    <span role="status">{result}</span>
+  <p class="io-actions">
+    <button class="link-button" onclick={runImport}>{t('import')}</button>
+    <button class="link-button" onclick={loadBookmarks}>{t('importBookmarks')}</button>
+    {#if hasReadingList}
+      <button class="link-button" onclick={importReadingList}>{t('importReadingList')}</button>
+    {/if}
   </p>
+  <p class="io-status" role="status">{result}</p>
 
-  <h2 class="section-title">{t('bookmarksTitle')}</h2>
   {#if bookmarkRoots}
-    <p class="meta">{t('bookmarksHint')}</p>
-    {@render folderTree(bookmarkRoots)}
-    <p class="row">
+    <div class="bookmarks">
+      <p class="meta">{t('bookmarksHint')}</p>
+      {@render folderTree(bookmarkRoots, false)}
       <button class="button button-primary" disabled={chosen.size === 0} onclick={importChosen}>{t('importChosenFolders')}</button>
-      <span role="status">{bookmarkResult}</span>
-    </p>
-  {:else}
-    <p class="row">
-      <button class="button" onclick={loadBookmarks}>{t('importBookmarks')}</button>
-      <span role="status">{bookmarkResult}</span>
-    </p>
+    </div>
   {/if}
 
-  {#if hasReadingList}
-    <h2 class="section-title">{t('readingListTitle')}</h2>
-    <p class="row">
-      <button class="button" onclick={importReadingList}>{t('importReadingList')}</button>
-      <span role="status">{readingResult}</span>
-    </p>
-  {/if}
-</main>
+  <h2>{t('exportTitle')}</h2>
+  <textarea class="io-text" rows="5" readonly aria-label={t('exportedLinks')} value={exported}></textarea>
+  <p class="io-actions">
+    <button class="link-button" onclick={copyExport}>{copiedText === exported ? t('copied') : t('copy')}</button>
+  </p>
+</section>

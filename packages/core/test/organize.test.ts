@@ -3,12 +3,10 @@ import { MemoryStore } from '../src/memory';
 import {
   copyItems,
   createFolder,
-  createWithin,
   editTab,
   mergeGroups,
   LockedError,
   mergeInnerGroups,
-  mergeIntoParent,
   MissingError,
   moveItems,
   removeDuplicates,
@@ -29,31 +27,7 @@ const ids = (s: MemoryStore, parent: string | null) => new ListView(s.all()).chi
 const names = (s: MemoryStore, group: string) =>
   new ListView(s.all()).tabs(group).map((t: Tab) => new URL(t.url).hostname.split('.')[0]);
 
-describe('createWithin', () => {
-  it('places a new group within a folder at its top', async () => {
-    const s = new MemoryStore('dev1');
-    const f = await s.transact((tx) => createFolder(tx, null, 'F'));
-    const inner = await s.transact((tx) => createWithin(tx, 'group', f));
-    expect(ids(s, f)).toEqual([inner]);
-    expect(new ListView(s.all()).get(inner)?.title).toBe('New group');
-  });
-});
-
 describe('merge', () => {
-  it('merges a folder into its parent, keeping its place and order', async () => {
-    const s = new MemoryStore('dev1');
-    const gB = await store(s, ['b']);
-    const f = await s.transact((tx) => createFolder(tx, null, 'F'));
-    const g2 = await store(s, ['y']);
-    const g1 = await store(s, ['x']);
-    await s.transact((tx) => moveItems(tx, [g1, g2], f, null));
-    const gA = await store(s, ['a']);
-
-    await s.transact((tx) => mergeIntoParent(tx, f));
-    expect(ids(s, null)).toEqual([gA, g1, g2, gB]);
-    expect(new ListView(s.all()).get(f)).toBeUndefined();
-  });
-
   it('merges every group under a folder into its first group', async () => {
     const s = new MemoryStore('dev1');
     const f = await s.transact((tx) => createFolder(tx, null, 'F'));

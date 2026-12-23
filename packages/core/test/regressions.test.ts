@@ -3,7 +3,6 @@ import { MemoryStore } from '../src/memory';
 import {
   copyItems,
   createFolder,
-  createWithin,
   editTab,
   emptyTrash,
   importGroups,
@@ -169,8 +168,8 @@ describe('tied order keys', () => {
 
     const s2 = new MemoryStore('dev2');
     await s2.applyRemote(s1.log);
-    const fromDev1 = await s1.transact((tx) => createWithin(tx, 'group', f));
-    const fromDev2 = await s2.transact((tx) => createWithin(tx, 'group', f));
+    const fromDev1 = await s1.transact((tx) => createFolder(tx, f, 'New'));
+    const fromDev2 = await s2.transact((tx) => createFolder(tx, f, 'New'));
     await s1.applyRemote(s2.log);
 
     // Setup check: both devices inserted at the top, so the merged keys tie.

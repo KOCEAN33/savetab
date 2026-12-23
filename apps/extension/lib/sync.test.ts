@@ -28,6 +28,7 @@ import {
   saveTokens,
   source,
   syncAccount,
+  syncedAt,
   syncStatus,
   transact,
   type SyncAccount,
@@ -710,6 +711,26 @@ describe('sync status', () => {
     expect(status?.status).toBeUndefined();
   });
 
+  it('keeps the time of the last success while later cycles fail', async () => {
+    await joinSync(account);
+    await sync();
+    const first = (await syncStatus())!.at;
+    server.pushStatus = 500;
+    await transact((tx) => storeTabs(tx, [tab('a')], settings));
+    await sync();
+    expect((await syncStatus())?.error).toBe('failed');
+    expect(await syncedAt()).toBe(first);
+  });
+
+  it('records clockAhead, and no success, for a cycle that skips the push', async () => {
+    await joinSync(account);
+    await transact((tx) => storeTabs(tx, [tab('a')], settings));
+    server.now = () => Date.now() - MAX_SKEW_MS - 60_000;
+    await sync();
+    expect((await syncStatus())?.error).toBe('clockAhead');
+    expect(await syncedAt()).toBeUndefined();
+  });
+
   it('records nothing on a device that joined no account', async () => {
     await transact((tx) => storeTabs(tx, [tab('a')], settings));
     await sync();
@@ -752,6 +773,25 @@ describe('client', () => {
     expect(page.ops).toEqual([]);
     expect(refreshes()).toHaveLength(1);
     expect(await syncAccount()).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
+  });
+
+  // A device the server signed out logs in again while its old account is still stored.
+  it('refreshes a login that has not joined with its own token, once, and leaves the stored account as it is', async () => {
+    const old = { ...account, deviceId: 'dev-old', accessToken: 'access-old', refreshToken: 'refresh-old' };
+    await joinSync(old);
+    const login = {
+      serverUrl: SERVER,
+      userId: USER,
+      deviceId: 'dev-new',
+      accessToken: 'access-expired',
+      refreshToken: 'refresh-1',
+    };
+
+    await client(login)('/v2/ops?after=0');
+    await client(login)('/v2/ops?after=0');
+
+    expect(refreshes()).toHaveLength(1);
+    expect(await syncAccount()).toEqual(old);
   });
 });
 

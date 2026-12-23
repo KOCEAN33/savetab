@@ -6,7 +6,7 @@ Phase tags (`P1`-`P5`) refer to `docs/plans/onetab-parity.md`.
 
 ## Data hierarchy
 
-- Folders contain folders and groups. Groups contain tabs. A tab lives in exactly one group. `P1` stores folders, `P2` shows them.
+- Folders contain folders and groups. savetab's have one level (`## Out of scope`). Groups contain tabs. A tab lives in exactly one group. `P1` stores folders, `P2` shows them.
 - Root list sorts pinned items first, then the rest in manual order. `P1`
 - Copies of the same URL share one title and one notes field across the whole list. `P2`
 - Trash holds deleted items until "Delete all trash". `P1`
@@ -69,7 +69,7 @@ Action popup `P3`: lists open tabs with checkboxes. Filters: include pinned, inc
 - Header: total tab count, search, Options, Import & Export, Help, theme switch, sync status. `P1` (search `P2`)
 - Group row: title or "{N} tabs", "Created {date}", Restore all, Delete all, More menu, collapse/expand. `P1`
 - Tab row: favicon, title link, URL display (full, abbreviated, domain only, none), delete button. `P1`
-- Drag and drop: reorder tabs, groups, and folders. Drop tabs in blank space or on a folder chip to make a new group there. Drop a group on a group to merge. Ctrl or Alt while dragging copies. Drop text with links from another page to import them. `P1` reorder/move, `P2` merge/copy, `P3` text drop.
+- Drag and drop: reorder tabs, groups, and folders. Drop tabs in blank space or on a folder to make a new group there. Drop a group on a group to merge. Ctrl or Alt while dragging copies. Drop text with links from another page to import them. `P1` reorder/move, `P2` merge/copy, `P3` text drop.
 - Multi-select by tick icons. Right-click a tick for: Select all, Deselect all, Invert selection, Select all except this, Select this and above, Select this and below. Bulk actions on the selection. An action started on a ticked row, a drag, a More menu entry, or a delete button, applies to every ticked item, and entries that make sense on one item only hide from that menu. `P2`
 - Folder navigation column with recent folders and groups, filter (show everything, folders only, named only). `P2`
 - Remove duplicates in the open folder, or the whole list at the top level, keeping the first copy of each URL. `P2`
@@ -91,7 +91,7 @@ Group and folder More menu: Rename / Add note `P1`/`P2`, Lock / Unlock `P1`, Sta
 - Export: plain text, one tab per line as `URL | Title`. Export from a chosen location. `P1`
 - Import: paste plain text in the same format, title optional, protocol required. Choose a destination. `P1`
 - Paste rich text from a web page or document, links are extracted. `P3`
-- Import browser bookmarks (folder and sub-folders) and reading list, behind optional permissions. `P3`
+- Import browser bookmarks (a chosen folder, with each sub-folder as its own top-level folder named "Parent / Child") and reading list, behind optional permissions. `P3`
 - Copy to clipboard format: `URL | Title`, `Title URL`, URL only, Markdown, rich text where available. `P2`
 - Save a folder as a downloadable HTML file. `P3`
 
@@ -119,10 +119,10 @@ The default is the first value in each row, as observed on a fresh OneTab 2.24 i
 | Copy to clipboard format | rich text / URL and title / title and URL / URL only / Markdown | P2 |
 | Browser tab group restore | current window / new window | P3 |
 | Discard tabs on open | off / on | P3 |
-| Theme | automatic / light / dark, switched from the page header | P3 |
+| Theme | automatic / light / dark | P3 |
 | Language | browser locale, ko and en first | P3 |
 
-savetab adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
+savetab does not open the list at browser startup unless the option is on. It adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
 
 ## Robustness
 
@@ -132,5 +132,8 @@ savetab adds "after storing tabs: show the list / stay" as an option. OneTab has
 ## Out of scope
 
 - OneTab's license-key, billing, and recovery-email flows. savetab's own account and sync design replaces them in `P4`.
-- OneTab features the owner judged clutter. savetab does not build them, whatever phase tag their line above carries: tasks and the Tasks view, the archived flag and the "mark archived" restore option, the quick list, "Create group or folder above / below" (within stays), the two cross-location duplicate removals (within stays), and the folder navigation column with its recent list and filter.
-- OneTab's page layout. savetab's list page follows `DESIGN.md`: folders are chips under the search bar, and the list body holds groups only.
+- OneTab features the owner judged clutter. savetab does not build them, whatever phase tag their line above carries: tasks and the Tasks view, the archived flag and the "mark archived" restore option, the quick list, "Create group or folder above / below", the two cross-location duplicate removals (within stays), and the folder column's recent list and filter.
+- OneTab's page layout. savetab's list page follows `DESIGN.md`. The left part holds "Unsorted" (the root's groups), the folders with their groups, trash, import and export, and settings with sync. The right part shows the links of the place chosen on the left. The header holds search and the sync state.
+- Folders inside folders. A folder already inside another shows at the top level as "Parent / Child". "Create folder within" and "Merge into parent" have no place in a one-level tree.
+- Merging a group by dropping it on another. A group dropped there lands beside it.
+- The location chooser for a folder. A folder moves by drag or Alt+Up and Alt+Down, and its menu copies it beside itself.

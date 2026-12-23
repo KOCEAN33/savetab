@@ -7,7 +7,6 @@ import {
   importBookmarks,
   importGroups,
   moveItems,
-  moveToNewGroup,
   restoreFromTrash,
   storeIntoFirstGroup,
   storeIntoGroup,
@@ -159,30 +158,31 @@ describe('importGroups', () => {
 });
 
 describe('importBookmarks', () => {
-  it('makes a root folder per bookmark folder, sub-folders inside, and one group for the direct bookmarks', async () => {
+  it('makes a top-level folder per bookmark folder, sub-folders named "Parent / Child" after it', async () => {
     const s = new MemoryStore('dev1');
     const id = await s.transact((tx) =>
       importBookmarks(tx, {
         title: 'Dev',
         links: [t('a'), t('b')],
         folders: [
-          { title: 'Go', links: [t('g')], folders: [] },
+          { title: 'Go', links: [t('g')], folders: [{ title: 'Deep', links: [t('d')], folders: [] }] },
           { title: 'Empty', links: [], folders: [] },
         ],
       }),
     );
     const root = await liveChildren(s, null);
-    expect(root.map((r) => [r.id, r.kind, r.title])).toEqual([[id, 'folder', 'Dev']]);
-    const inside = await liveChildren(s, id);
-    expect(inside.map((r) => [r.kind, r.title])).toEqual([
-      ['folder', 'Go'],
-      ['folder', 'Empty'],
-      ['group', ''],
+    expect(root.map((r) => [r.kind, r.title])).toEqual([
+      ['folder', 'Dev'],
+      ['folder', 'Dev / Go'],
+      ['folder', 'Dev / Go / Deep'],
+      ['folder', 'Dev / Empty'],
     ]);
-    expect(await urlsOf(s, inside[2]!.id)).toEqual(['https://a.example/', 'https://b.example/']);
-    const go = await liveChildren(s, inside[0]!.id);
-    expect(await urlsOf(s, go[0]!.id)).toEqual(['https://g.example/']);
-    expect(await liveChildren(s, inside[1]!.id)).toEqual([]);
+    expect(root[0]!.id).toBe(id);
+    const inside = await Promise.all(root.map((r) => liveChildren(s, r.id)));
+    expect(inside.map((c) => c.map((r) => r.kind))).toEqual([['group'], ['group'], ['group'], []]);
+    expect(await urlsOf(s, inside[0]![0]!.id)).toEqual(['https://a.example/', 'https://b.example/']);
+    expect(await urlsOf(s, inside[1]![0]!.id)).toEqual(['https://g.example/']);
+    expect(await urlsOf(s, inside[2]![0]!.id)).toEqual(['https://d.example/']);
   });
 });
 
@@ -264,15 +264,6 @@ describe('moveItems', () => {
     await s.transact((tx) => moveItems(tx, [a!.id], g2, d!.id));
     expect(await urlsOf(s, g2)).toEqual(['https://c.example/', 'https://a.example/', 'https://d.example/']);
     expect(await urlsOf(s, g1)).toEqual(['https://b.example/']);
-  });
-
-  it('moves tabs into a new group at the top of the list', async () => {
-    const s = new MemoryStore('dev1');
-    const g1 = (await s.transact((tx) => storeTabs(tx, [t('a'), t('b')], settings())))!;
-    const [a] = await liveChildren(s, g1);
-    const g2 = await s.transact((tx) => moveToNewGroup(tx, [a!.id]));
-    expect(await groupIds(s)).toEqual([g2, g1]);
-    expect(await urlsOf(s, g2)).toEqual(['https://a.example/']);
   });
 
   it('refuses to move a folder into itself or a folder inside it', async () => {

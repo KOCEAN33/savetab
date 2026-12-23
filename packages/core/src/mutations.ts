@@ -1,4 +1,4 @@
-import { uuidv7 } from './id';
+import { madeId, uuidv7 } from './id';
 import { linkId, normalizeUrl } from './link';
 import {
   EXCLUDE_PREFIX,
@@ -17,7 +17,7 @@ import {
   type TabFields,
   type TabGroupColor,
 } from './model';
-import { keyOrdered, orderKeys, TOP, type Before } from './order';
+import { orderKeys, TOP, type Before } from './order';
 import { compareSiblings, liveChildren } from './query';
 import type { Tx } from './tx';
 
@@ -99,18 +99,17 @@ function baseFields(tx: Tx, parentId: Id | null, order: string) {
   };
 }
 
-async function createGroupAtTop(
+async function createGroup(
   tx: Tx,
   parentId: Id | null,
-  title = '',
-  extra: Partial<GroupFields> = {},
+  before: Before,
   id: Id = uuidv7(tx.now),
+  extra: Partial<GroupFields> = {},
 ): Promise<Id> {
-  const [order] = await orderKeys(tx, parentId, TOP, 1);
+  const [order] = await orderKeys(tx, parentId, before, 1);
   await tx.write(id, {
     ...baseFields(tx, parentId, order!),
     kind: 'group',
-    title,
     pinnedTop: false,
     locked: false,
     ...extra,
@@ -118,8 +117,8 @@ async function createGroupAtTop(
   return id;
 }
 
-export async function createFolder(tx: Tx, parentId: Id | null, title: string): Promise<Id> {
-  const [order] = await orderKeys(tx, parentId, TOP, 1);
+export async function createFolder(tx: Tx, parentId: Id | null, title: string, before: Before = TOP): Promise<Id> {
+  const [order] = await orderKeys(tx, parentId, before, 1);
   const id = uuidv7(tx.now);
   await tx.write(id, {
     ...baseFields(tx, parentId, order!),
@@ -202,11 +201,12 @@ export async function storeTabs(tx: Tx, tabs: NewTab[], settings: Settings): Pro
   let top: Id | null = null;
   for (const part of [...parts.values()].reverse()) {
     const bg = part[0]!.browserGroup;
-    top = await createGroupAtTop(
+    top = await createGroup(
       tx,
       null,
-      bg?.title ?? '',
-      bg ? { openAs: { mode: 'tabGroup', color: bg.color, collapsed: bg.collapsed } } : {},
+      TOP,
+      uuidv7(tx.now),
+      bg ? { title: bg.title, openAs: { mode: 'tabGroup', color: bg.color, collapsed: bg.collapsed } } : {},
     );
     await insertTabs(tx, top, part);
   }
@@ -308,7 +308,7 @@ export async function importGroups(tx: Tx, groups: NewTab[][], parentId: Id | nu
   const ids: Id[] = [];
   for (const tabs of [...groups].reverse()) {
     if (tabs.length === 0) continue;
-    const id = await createGroupAtTop(tx, parentId);
+    const id = await createGroup(tx, parentId, TOP);
     await insertTabs(tx, id, tabs);
     ids.unshift(id);
   }
@@ -323,21 +323,64 @@ export interface BookmarkFolder {
 }
 
 /**
- * A bookmark folder becomes a savetab folder at the top of `parentId`: its sub-folders become
- * sub-folders in order, and its direct bookmarks one group below them. Returns the folder.
+ * A bookmark folder becomes a savetab folder at the top of the list, with its direct bookmarks as
+ * one group. Folders have one level, so each sub-folder follows as its own folder named
+ * "Parent / Child". Returns the folder made for `node`.
  */
-export async function importBookmarks(tx: Tx, node: BookmarkFolder, parentId: Id | null = null): Promise<Id> {
-  const id = await createFolder(tx, parentId, node.title);
-  await importGroups(tx, [node.links], id);
-  for (const sub of [...node.folders].reverse()) await importBookmarks(tx, sub, id);
+export async function importBookmarks(tx: Tx, node: BookmarkFolder): Promise<Id> {
+  const flat: { title: string; links: NewTab[] }[] = [];
+  const walk = ({ title, links, folders }: BookmarkFolder, prefix: string[]) => {
+    const names = [...prefix, title];
+    flat.push({ title: names.filter(Boolean).join(' / '), links });
+    for (const sub of folders) walk(sub, names);
+  };
+  walk(node, []);
+  let id: Id = '';
+  for (const folder of flat.reverse()) {
+    id = await createFolder(tx, null, folder.title);
+    await importGroups(tx, [folder.links], id);
+  }
   return id;
 }
 
-/** OneTab's "drag tabs into blank space": the tabs form a new group at the top of `parentId`. */
-export async function moveToNewGroup(tx: Tx, ids: Id[], parentId: Id | null = null): Promise<Id> {
-  const groupId = await createGroupAtTop(tx, parentId);
-  await moveItems(tx, ids, groupId, null);
-  return groupId;
+/** An empty group of the user's own. It stays out of the list until it has a name or a tab. */
+export function makeGroup(tx: Tx, parentId: Id | null, before: Before = null): Promise<Id> {
+  return createGroup(tx, parentId, before, madeId(tx.now));
+}
+
+/** Where dropped items go: beside `before` under `parentId`, or into a new group made at that place. */
+export interface Place {
+  parentId: Id | null;
+  before: Before;
+  newGroup?: boolean;
+}
+
+export interface Placed {
+  /** The items at their new place: the moved ones, or their copies. */
+  ids: Id[];
+  /** How many stayed behind, since a locked group gives up neither itself nor its tabs. */
+  locked: number;
+  /** The group made for them. */
+  group: Id | null;
+}
+
+/** Move or copy items to a place, all in one change. */
+export async function placeItems(tx: Tx, ids: Id[], place: Place, copy: boolean): Promise<Placed> {
+  const able: Id[] = [];
+  let locked = 0;
+  for (const id of ids) {
+    const rec = await tx.get(id);
+    if (!isLive(rec)) continue;
+    if (!copy && ((isKind(rec, 'group') && rec.locked) || (await isInLockedGroup(tx, rec!)))) locked++;
+    else able.push(id);
+  }
+  if (able.length === 0) return { ids: [], locked, group: null };
+  const group = place.newGroup ? await makeGroup(tx, place.parentId, place.before) : null;
+  const parentId = group ?? place.parentId;
+  const before = group ? null : place.before;
+  if (copy) return { ids: await copyItems(tx, able, parentId, before), locked, group };
+  await moveItems(tx, able, parentId, before);
+  return { ids: able, locked, group };
 }
 
 /** True when the item is a locked group or a folder holding one at any depth. */
@@ -374,13 +417,14 @@ export async function rehome(tx: Tx, rec: ItemRecord): Promise<void> {
   const shared = `rehome-${parent.id}`;
   const group = await tx.get(shared);
   const groupId = group === undefined || isLive(group) ? shared : uuidv7(tx.now);
-  if (group === undefined || groupId !== shared) await createGroupAtTop(tx, null, '', {}, groupId);
+  if (group === undefined || groupId !== shared) await createGroup(tx, null, TOP, groupId);
   await moveItems(tx, [rec.id], groupId, null);
 }
 
 /**
  * Restore items with every trashed ancestor, so each is reachable from the root again. Under a
- * purged ancestor, the highest surviving item is re-homed.
+ * purged ancestor, the highest surviving item is re-homed. An unnamed group that would come back
+ * empty, so hidden, brings its trashed tabs.
  */
 export async function restoreFromTrash(tx: Tx, ids: Id[]): Promise<void> {
   for (const id of ids) {
@@ -396,15 +440,24 @@ export async function restoreFromTrash(tx: Tx, ids: Id[]): Promise<void> {
       top = at;
     }
     if (top) await rehome(tx, (await tx.get(top.id))!);
+    if (!isKind(rec, 'group') || rec.trashedAt == null || rec.title) continue;
+    const held = (await tx.children(id)).filter((r) => r.purged !== true);
+    if (held.some(isLive)) continue;
+    for (const tab of held) await tx.write(tab.id, { trashedAt: null, modifiedAt: tx.now });
   }
+}
+
+/** Leave a tombstone. The write drops the content, which a purge is for. */
+export async function purge(tx: Tx, rec: ItemRecord): Promise<void> {
+  const content = rec.kind === 'tab' ? { url: '', favIconUrl: '' } : {};
+  await tx.write(rec.id, { purged: true, title: '', notes: '', ...content, modifiedAt: tx.now });
 }
 
 async function purgeTree(tx: Tx, id: Id, urls: Set<string>): Promise<void> {
   for (const child of await tx.children(id)) await purgeTree(tx, child.id, urls);
   const rec = await tx.get(id);
   if (rec?.url) urls.add(normalizeUrl(rec.url));
-  const content = rec?.kind === 'tab' ? { url: '', favIconUrl: '' } : {};
-  await tx.write(id, { purged: true, title: '', notes: '', ...content, modifiedAt: tx.now });
+  if (rec) await purge(tx, rec);
 }
 
 /** Purge the trash, and every link whose last tab went with it. */
@@ -443,45 +496,9 @@ export async function editTab(tx: Tx, tabId: Id, patch: { title?: string; notes?
   await tx.write(tabId, { modifiedAt: tx.now });
 }
 
-/**
- * Create an empty folder or group at the top inside `anchorId`. An empty unnamed
- * group is hidden, so a new group gets a name.
- */
-export async function createWithin(tx: Tx, kind: 'folder' | 'group', anchorId: Id): Promise<Id> {
-  const anchor = await tx.get(anchorId);
-  if (!anchor) throw new Error('The item no longer exists');
-  const [order] = await orderKeys(tx, anchorId, TOP, 1);
-  const id = uuidv7(tx.now);
-  await tx.write(id, {
-    ...baseFields(tx, anchorId, order!),
-    kind,
-    title: kind === 'group' ? 'New group' : '',
-    pinnedTop: false,
-    ...(kind === 'group' ? { locked: false } : {}),
-  });
-  return id;
-}
-
 /** Live children in display order. */
 async function shownChildren(tx: Tx, parentId: Id | null): Promise<ItemRecord[]> {
   return (await tx.children(parentId)).filter(isLive).sort(compareSiblings);
-}
-
-/** Move a folder's contents into its parent at the folder's place, then trash the folder. */
-export async function mergeIntoParent(tx: Tx, folderId: Id): Promise<void> {
-  const folder = await tx.get(folderId);
-  if (!isKind(folder, 'folder')) return;
-  const parentId = folder.parentId ?? null;
-  const siblings = await keyOrdered(tx, parentId);
-  const next = siblings[siblings.findIndex((r) => r.id === folderId) + 1];
-  const children = await shownChildren(tx, folderId);
-  await moveItems(
-    tx,
-    children.map((c) => c.id),
-    parentId,
-    next?.id ?? null,
-  );
-  await trashItems(tx, [folderId]);
 }
 
 async function groupsUnder(tx: Tx, parentId: Id | null): Promise<ItemRecord[]> {
@@ -544,7 +561,7 @@ function copyFields(rec: ItemRecord, tx: Tx, parentId: Id | null, order: string)
 }
 
 async function copyTree(tx: Tx, rec: ItemRecord, parentId: Id | null, order: string): Promise<Id> {
-  const id = uuidv7(tx.now);
+  const id = rec.kind === 'group' ? madeId(tx.now) : uuidv7(tx.now);
   await tx.write(id, copyFields(rec, tx, parentId, order));
   for (const child of (await tx.children(rec.id)).filter(isLive)) await copyTree(tx, child, id, child.order ?? '');
   return id;

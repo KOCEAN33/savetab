@@ -2,11 +2,10 @@
   import { browser } from 'wxt/browser';
   import type { ListView, Tab } from '@savetab/core';
   import { clickSelect } from '@/lib/row-select';
-  import { editing, menu, toggleMenu } from '@/lib/ui.svelte';
+  import { editing, landed, menu, openSelectMenu, pick, selection, toggleMenu } from '@/lib/ui.svelte';
   import { t } from '@/lib/i18n';
   import Icon from './Icon.svelte';
   import NotesField from './NotesField.svelte';
-  import Tick from './Tick.svelte';
   import TitleField from './TitleField.svelte';
 
   let {
@@ -61,22 +60,49 @@
 
   function click(e: MouseEvent) {
     e.preventDefault();
-    if (e.button === 0 && clickSelect(e, tab.id)) return;
+    if (e.button === 0 && clickSelect(e, 'tab', tab.id)) return;
     onopen(e);
   }
 
   let iconFailed = $state(false);
+  let iconLoaded = $state(false);
   const icon = $derived(iconFailed ? '' : iconUrl(tab));
   const shownUrl = $derived(urlText(tab.url));
 </script>
 
-<li class="tab" data-nav="tab" data-id={tab.id} aria-label={title || tab.url}>
-  <Tick id={tab.id} label={title || tab.url} />
-  {#if icon}
-    <img class="tab-icon" src={icon} alt="" draggable="false" loading="lazy" onerror={() => (iconFailed = true)} />
-  {:else}
-    <span class="tab-icon tab-icon-none"><Icon name="globe" /></span>
-  {/if}
+<li
+  class="tab"
+  class:landed={landed.has(tab.id)}
+  tabindex="-1"
+  data-nav="tab"
+  data-id={tab.id}
+  data-drag={tab.id}
+  data-selected={selection.has(tab.id) || undefined}
+  aria-label={title || tab.url}
+  onanimationend={() => landed.delete(tab.id)}
+>
+  <!-- The favicon is the row's checkbox: the pointer on it shows the box, a picked row a tick. -->
+  <label class="row-icon" oncontextmenu={(e) => openSelectMenu(e, tab.id)}>
+    {#if icon}
+      <img
+        class:loading={!iconLoaded}
+        src={icon}
+        alt=""
+        draggable="false"
+        loading="lazy"
+        onload={() => (iconLoaded = true)}
+        onerror={() => (iconFailed = true)}
+      />
+    {/if}
+    {#if !icon || !iconLoaded}<Icon name="globe" />{/if}
+    <input
+      type="checkbox"
+      aria-label={t('selectItem', { name: title || tab.url })}
+      checked={selection.has(tab.id)}
+      onclick={(e) => e.shiftKey && clickSelect(e, 'tab', tab.id)}
+      onchange={(e) => pick('tab', tab.id, e.currentTarget.checked)}
+    />
+  </label>
   {#if editing.title === tab.id}
     <TitleField item={tab} {title} label={t('tabTitle')} />
   {:else}
@@ -88,21 +114,21 @@
   {#if notes && editing.notes !== tab.id}<span class="tab-notes meta">{notes}</span>{/if}
   <span class="tab-end">
     {#if shownUrl}<span class="tab-url meta">{shownUrl}</span>{/if}
-    <button
-      class="icon-button row-action"
-      title={t('more')}
-      aria-label={t('moreActionsFor', { name: title || tab.url })}
-      aria-haspopup="menu"
-      aria-expanded={menu.id === tab.id}
-      onclick={(e) => toggleMenu(tab.id, e.currentTarget)}><Icon name="more" /></button
-    >
-    {#if locked}
-      <span class="row-action-slot"></span>
-    {:else}
-      <button class="icon-button row-action tab-delete" title={t('delete')} aria-label={t('deleteItem', { name: title || tab.url })} onclick={ondelete}
-        ><Icon name="close" /></button
+    <span class="tab-actions">
+      <button
+        class="icon-button"
+        title={t('more')}
+        aria-label={t('moreActionsFor', { name: title || tab.url })}
+        aria-haspopup="menu"
+        aria-expanded={menu.id === tab.id}
+        onclick={(e) => toggleMenu(tab.id, e.currentTarget)}><Icon name="more" /></button
       >
-    {/if}
+      {#if !locked}
+        <button class="icon-button tab-delete" title={t('delete')} aria-label={t('deleteItem', { name: title || tab.url })} onclick={ondelete}
+          ><Icon name="close" /></button
+        >
+      {/if}
+    </span>
   </span>
   {#if editing.notes === tab.id}
     <NotesField item={tab} {notes} />

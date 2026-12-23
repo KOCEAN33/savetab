@@ -16,7 +16,7 @@ export interface DeviceSettings {
 
 export const defaultDeviceSettings: DeviceSettings = {
   toolbarAction: 'sendWindow',
-  openAtStartup: true,
+  openAtStartup: false,
   contextMenu: true,
   openAfterStore: true,
   openOneTabMode: 'switch',

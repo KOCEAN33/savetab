@@ -14,7 +14,7 @@ test('a browser tab group stores as its own group and restores as a tab group wi
   await sendWindow(worker, 'sendWholeWindow');
   const list = await onetabPage(context, extensionId);
 
-  await expect(list.locator('.group-label')).toHaveText(['Work', '1 tab']);
+  await expect(list.locator('.group-label')).toHaveText(['Work', /^Saved today .+, 1 link$/]);
   await expect(list.locator('.group').first().locator('.tab-link')).toHaveText(['Page g1', 'Page g2']);
   expect(await worker.evaluate(() => chrome.tabGroups.query({}))).toEqual([]);
 

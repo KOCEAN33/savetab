@@ -1,4 +1,4 @@
-import { dragOver, drop, expect, onetabPage, openPages, openUrls, sendWindow, test } from './fixtures';
+import { expect, listWith, onetabPage, openPages, openUrls, sendWindow, test } from './fixtures';
 
 test('right-click on a tick selects all, and the bar moves the selection to trash', async ({
   context,
@@ -17,14 +17,14 @@ test('right-click on a tick selects all, and the bar moves the selection to tras
   await row.getByRole('checkbox', { name: 'Select Page s3' }).click({ button: 'right' });
   await list.getByRole('menuitem', { name: 'Select all', exact: true }).click();
   const bar = list.getByRole('toolbar', { name: 'Selection' });
-  await expect(bar).toContainText('5 selected');
+  await expect(bar).toContainText('3 selected, from 2 groups');
 
   await list.getByRole('checkbox', { name: 'Select Page s1' }).uncheck();
-  await expect(bar).toContainText('4 selected');
+  await expect(bar).toContainText('2 selected, from 2 groups');
   await list.getByRole('checkbox', { name: 'Select Page s1' }).check();
 
   await bar.getByRole('button', { name: 'Move to trash' }).click();
-  await expect(list.getByRole('heading', { name: 'Total: 0 tabs' })).toBeVisible();
+  await expect(list.locator('main .group')).toHaveCount(0);
   await expect(bar).toHaveCount(0);
 });
 
@@ -92,35 +92,13 @@ test('the delete button on a ticked row deletes every ticked row', async ({ cont
   await expect(list.locator('.tab-link')).toHaveText(['Page d3']);
 });
 
-test('dragging a ticked row carries the other ticked rows with it while the pointer is down', async ({
-  context,
-  worker,
-  extensionId,
-}) => {
-  await openPages(context, ['d1', 'd2', 'd3']);
-  await sendWindow(worker);
-  const list = await onetabPage(context, extensionId);
-  await openPages(context, ['d4']);
-  await sendWindow(worker);
-  await list.bringToFront();
-
-  const groups = list.locator('main section.group');
-  const groupB = groups.nth(0);
-  const groupA = groups.nth(1);
-  await expect(groupA.locator('.tab-link')).toHaveText(['Page d1', 'Page d2', 'Page d3']);
-  await expect(groupB.locator('.tab-link')).toHaveText(['Page d4']);
-
-  await groupA.locator('.tab').filter({ hasText: 'Page d1' }).hover();
-  await list.getByRole('checkbox', { name: 'Select Page d1' }).check();
-  await groupA.locator('.tab').filter({ hasText: 'Page d3' }).hover();
-  await list.getByRole('checkbox', { name: 'Select Page d3' }).check();
-
-  await dragOver(list, groupA.getByRole('link', { name: 'Page d1' }), groupB.getByRole('link', { name: 'Page d4' }));
-  await expect(groupA.locator('.tab').filter({ hasText: 'Page d3' })).toHaveCount(0);
-  await expect(groupA.locator('.tab').filter({ hasText: 'Page d2' })).toBeVisible();
-  await expect(list.locator('#dnd-action-dragged-el')).toHaveAttribute('data-drag-count', '2');
-
-  await drop(list);
-  await expect(groupB.locator('.tab-link')).toHaveText(['Page d1', 'Page d3', 'Page d4']);
-  await expect(groupA.locator('.tab-link')).toHaveText(['Page d2']);
+test('a right-click on a group picks groups, not their links', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B'], ['C'], ['D']]);
+  await list.getByRole('checkbox', { name: 'Select A' }).check();
+  await list.locator('.group-head').nth(1).click({ button: 'right' });
+  await list.getByRole('menuitem', { name: 'Select this and below' }).click();
+  await expect(list.getByRole('toolbar', { name: 'Selection' })).toContainText('2 selected');
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await list.getByRole('toolbar', { name: 'Selection' }).getByRole('button', { name: 'Move to trash' }).click();
+  await expect(list.locator('.tab-link')).toHaveText(['A', 'B']);
 });

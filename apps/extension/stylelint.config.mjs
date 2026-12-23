@@ -9,13 +9,13 @@ const DESIGN = {
   // DESIGN.md `typography.*.fontWeight`, two or three values.
   weights: ['400', '600'],
   // DESIGN.md `typography.*.fontSize`.
-  fontSizes: ['14px', '18px'],
+  fontSizes: ['12px', '14px', '15px', '16px', '20px'],
   // DESIGN.md `rounded.*`.
-  radius: ['6px', '10px'],
+  radius: ['4px', '8px', '12px'],
   // DESIGN.md `spacing.*`.
-  space: ['4px', '8px', '12px', '20px', '32px'],
+  space: ['4px', '8px', '12px', '16px', '20px', '32px'],
   // DESIGN.md `## Elevation & Depth`, full box-shadow values.
-  shadows: ['0 8px 24px rgb(0 0 0 / 12%)'],
+  shadows: ['0 0 0 1px var(--color-line), 0 8px 24px rgb(0 0 0 / 16%)', '0 0 0 1px var(--color-line), 0 8px 24px rgb(0 0 0 / 60%)'],
   // DESIGN.md `typography.*.letterSpacing`.
   tracking: ['0px'],
   // Files that define the tokens as raw values. Only these may hold raw colors.

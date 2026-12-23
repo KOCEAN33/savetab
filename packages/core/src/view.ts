@@ -25,6 +25,7 @@ export class ListView {
   private readonly byId = new Map<Id, ItemRecord>();
   private readonly byParent = new Map<Id, Item[]>();
   private readonly counts = new Map<Id, number>();
+  private held?: Map<Id, Tab[]>;
 
   constructor(records: ItemRecord[]) {
     for (const rec of records) {
@@ -82,6 +83,21 @@ export class ListView {
     for (const child of this.byParent.get(key) ?? []) n += child.kind === 'tab' ? 1 : this.tabCount(child.id);
     this.counts.set(key, n);
     return n;
+  }
+
+  /** Tabs a trashed group still holds, trashed ones included, in display order. */
+  trashedTabs(groupId: Id): Tab[] {
+    if (!this.held) {
+      this.held = new Map();
+      for (const r of this.byId.values()) {
+        if (r.kind !== 'tab' || r.purged || r.parentId == null) continue;
+        const list = this.held.get(r.parentId) ?? [];
+        list.push(r as Tab);
+        this.held.set(r.parentId, list);
+      }
+      for (const list of this.held.values()) list.sort(compareSiblings);
+    }
+    return this.held.get(groupId) ?? [];
   }
 
   /** Every group under `parentId`, depth first in display order. */

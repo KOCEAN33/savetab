@@ -1,4 +1,4 @@
-import { By, type WebDriver } from 'selenium-webdriver';
+import { By, until, type WebDriver } from 'selenium-webdriver';
 import { startSyncServer } from '../e2e/sync-server';
 import { evaluate, EXT, expect, find, test as base, texts, withFirefox, type Firefox } from './fixtures';
 
@@ -41,7 +41,7 @@ export const ARGON2 = { timeout: 15_000 };
 
 /** A labelled input, by the start of its label. */
 export const field = (label: string) => By.xpath(`//label[starts-with(normalize-space(.), '${label}')]/input`);
-export const button = (name: string) => By.xpath(`//button[normalize-space()='${name}']`);
+export const button = (name: string) => By.xpath(`//main//button[normalize-space()='${name}']`);
 
 export async function fill(driver: WebDriver, label: string, text: string): Promise<void> {
   const input = await find(driver, field(label));
@@ -53,12 +53,24 @@ export async function click(driver: WebDriver, name: string): Promise<void> {
   await (await find(driver, button(name))).click();
 }
 
-/** Open the profile's sync page in the window its driver is on, and sign in. The e2e server's issuer logs every visitor in as one user. */
+/** Open the rows of the devices, the passphrase, and the recovery key. */
+export async function openDevices(driver: WebDriver): Promise<void> {
+  await (await find(driver, By.xpath(`//summary[normalize-space()='Devices and encryption']`))).click();
+}
+
+/** The words of the first card of the settings: the sync state, or the sign-in step under way. */
+export const cardText = async (driver: WebDriver) => (await texts(driver, '.sync-card')).join();
+
+/** Open the profile's settings in the window its driver is on, and sign in. The e2e server's issuer logs every visitor in as one user. */
 export async function signIn(ff: Firefox, server: string, deviceName: string): Promise<void> {
   await evaluate(ff, (url: string) => browser.storage.local.set({ e2eSyncServer: url }), server);
-  await ff.driver.get(`${EXT}/account.html`);
+  // It forwards to the settings. A list page that is open already would only change its hash and keep its state.
+  await ff.driver.get(`${EXT}/options.html`);
+  await (await find(ff.driver, By.xpath(`//button[starts-with(normalize-space(), 'Device name')]`))).click();
   await fill(ff.driver, 'Device name', deviceName);
   await click(ff.driver, 'Sign in');
+  // Firefox takes from 0.3 s to over 6 s to open its login window and land on the redirect.
+  await ff.driver.wait(until.elementLocated(field('Passphrase')), 30_000);
 }
 
 /** Type a new passphrase twice and submit it with the button `submit`. */
@@ -68,18 +80,20 @@ export async function enterNewPassphrase(driver: WebDriver, passphrase: string, 
   await click(driver, submit);
 }
 
-/** Sign in as the account's first device with `passphrase`, and return the recovery key it shows. The driver stays on the sync page. */
+/** Sign in as the account's first device with `passphrase`, save the recovery key it shows, and return it. The driver stays on the settings. */
 export async function createAccount(ff: Firefox, server: string, passphrase = PASSPHRASE): Promise<string> {
   await signIn(ff, server, 'first');
   await enterNewPassphrase(ff.driver, passphrase, 'Turn on sync');
   await expect.poll(() => texts(ff.driver, 'code.recovery-key'), ARGON2).toEqual([expect.stringMatching(RECOVERY_KEY)]);
-  return (await texts(ff.driver, 'code.recovery-key'))[0]!;
+  const [recoveryKey] = await texts(ff.driver, 'code.recovery-key');
+  await click(ff.driver, 'I saved it');
+  return recoveryKey!;
 }
 
-/** Sign in to an account another device made, and join by its passphrase. The driver stays on the sync page. */
+/** Sign in to an account another device made, and join by its passphrase. The driver stays on the settings. */
 export async function joinAccount(ff: Firefox, server: string, deviceName: string, passphrase = PASSPHRASE): Promise<void> {
   await signIn(ff, server, deviceName);
   await fill(ff.driver, 'Passphrase', passphrase);
-  await click(ff.driver, 'Join');
-  await expect.poll(() => texts(ff.driver, 'h2'), ARGON2).toContain('Encryption');
+  await click(ff.driver, 'Turn on sync');
+  await expect.poll(() => texts(ff.driver, 'summary'), ARGON2).toContain('Devices and encryption');
 }

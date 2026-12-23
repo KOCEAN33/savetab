@@ -1,85 +1,97 @@
-@import './tokens.css';
+/* Elements every screen uses, and the frame of the list page: header, sync bar, columns. */
 
 body {
   margin: 0;
-  background: var(--color-surface);
-  color: var(--color-on-surface);
+  background: var(--color-ground);
+  color: var(--color-ink);
   font-family: var(--font-family);
   font-size: var(--text-body);
   line-height: var(--line-height-body);
 }
 
-main {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--space-xl);
+/* Korean breaks between words, as English does. */
+:root:lang(ko) {
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
-/* The toolbar popup is narrow, so it drops the page margin. */
-.popup-main {
-  width: 400px;
-  padding: var(--space-md);
-}
-
-.popup-main select,
-.popup-main input[type='text'],
-.popup-main input[type='search'] {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-a {
-  color: var(--color-primary);
-}
-
-button {
+button,
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
 }
 
-.link-button {
-  padding: 0;
-  text-decoration: none;
+::placeholder {
+  color: var(--color-weak);
+  opacity: 1;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+hr {
+  width: 100%;
+  margin: var(--space-md) 0;
   border: 0;
-  background: none;
-  color: var(--color-primary);
-  cursor: pointer;
+  border-top: 1px solid var(--color-line);
 }
 
-.link-button:hover {
-  text-decoration: underline;
+h1,
+h2 {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
 }
 
+h1 {
+  font-size: var(--text-page);
+  line-height: var(--line-height-page);
+}
+
+h2 {
+  font-size: var(--text-group);
+  line-height: var(--line-height-group);
+}
+
+.meta {
+  color: var(--color-weak);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-height-meta);
+}
+
+/* A bordered button is a choice, `button-primary` the one action a card or dialog is for. */
 .button {
+  flex: none;
   min-height: 32px;
   padding: 0 var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
   cursor: pointer;
 }
 
 .button:hover {
-  background: var(--color-surface-hover);
+  background: var(--color-hover);
 }
 
-.button-primary,
+.button-primary {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+  font-weight: var(--font-weight-bold);
+}
+
 .button-primary:hover {
-  border-color: var(--color-primary);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.button-danger,
-.button-danger:hover {
-  border-color: var(--color-danger);
-  background: var(--color-danger);
-  color: var(--color-surface);
+  background: var(--color-ink);
 }
 
 .button:disabled {
@@ -87,78 +99,19 @@ button {
   opacity: 0.5;
 }
 
-input[type='text'],
-input[type='search'],
-input[type='date'],
-select,
-textarea {
-  box-sizing: border-box;
-  min-height: 32px;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-  font: inherit;
-  color: inherit;
-}
-
-/* Checkboxes and radios are drawn here, not by the browser, so every page and theme matches. */
-input[type='checkbox'],
-input[type='radio'] {
+/* A button of words with no border, such as "Restore all". */
+.link-button {
   flex: none;
-  box-sizing: border-box;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  border: 1px solid var(--color-on-surface-weak);
-  background: var(--color-surface);
-  cursor: pointer;
-  appearance: none;
-}
-
-input[type='checkbox'] {
+  min-height: 28px;
+  padding: 0 var(--space-sm);
+  border: 0;
   border-radius: var(--radius-sm);
-}
-
-input[type='checkbox']:checked {
-  border-color: var(--color-primary);
-  background: var(--icon-check) center / 12px no-repeat var(--color-primary);
-}
-
-input[type='radio'] {
-  border-radius: var(--radius-md);
-}
-
-/* A thick ring in the accent marks the chosen radio. */
-input[type='radio']:checked {
-  border: 5px solid var(--color-primary);
-}
-
-label:has(> input[type='checkbox'], > input[type='radio']) {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
+  background: none;
   cursor: pointer;
 }
 
-.meta {
-  color: var(--color-on-surface-weak);
-}
-
-.icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon-filled {
-  fill: currentcolor;
-  stroke: none;
+.link-button:hover {
+  background: var(--color-hover);
 }
 
 .icon-button {
@@ -171,70 +124,128 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--color-on-surface-weak);
+  color: var(--color-weak);
   cursor: pointer;
 }
 
 .icon-button:hover,
-.icon-button[aria-haspopup][aria-expanded='true'],
-.icon-button[aria-pressed='true'] {
-  background: var(--color-border);
-  color: var(--color-on-surface);
+.icon-button[aria-expanded='true'] {
+  color: var(--color-ink);
 }
 
-.icon-button.collapsed .icon {
-  transform: rotate(-90deg);
+.icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.star {
-  display: flex;
-  color: var(--color-on-surface-weak);
+.icon-filled {
+  fill: currentcolor;
+  stroke: none;
 }
 
-/* Top bar of the list page */
-/* The bar's height: the 36px search field, its padding, and its 1px border. Group heads stick under it. */
-:root {
-  --top-bar-height: calc(36px + 2 * var(--space-md) + 1px);
+input[type='text'],
+input[type='search'],
+input[type='password'],
+input[type='date'],
+select,
+textarea {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: var(--space-xs) var(--space-sm);
+  border: 1px solid var(--color-control);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
 }
 
-.top-bar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+/* Checkboxes and radios are drawn here, not by the browser, so every page and theme matches. */
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1px solid var(--color-control);
+  background: var(--color-panel);
+  cursor: pointer;
+  appearance: none;
 }
 
-.top-bar-in {
+input[type='checkbox'] {
+  border-radius: var(--radius-sm);
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--color-ink);
+  background: var(--icon-check) center / 14px no-repeat var(--color-ink);
+}
+
+input[type='radio'] {
+  border-radius: var(--radius-lg);
+}
+
+input[type='radio']:checked {
+  border: 5px solid var(--color-ink);
+}
+
+label:has(> input[type='checkbox'], > input[type='radio']) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+}
+
+/* The frame of the list page */
+.page {
+  box-sizing: border-box;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-lg) calc(6 * var(--space-xl));
+}
+
+.top {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: var(--space-lg);
-  max-width: 960px;
-  margin: 0 auto;
-  padding: var(--space-md) var(--space-xl);
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
   padding: 0;
   border: 0;
   background: none;
+  font-size: var(--text-group);
   font-weight: var(--font-weight-bold);
   cursor: pointer;
 }
 
-.brand img {
-  width: 24px;
-  height: 24px;
+.top .button {
+  min-height: 36px;
+  font-weight: var(--font-weight-bold);
 }
 
-.page-nav {
-  display: flex;
-  gap: var(--space-xs);
-  margin-left: auto;
-  white-space: nowrap;
+.sync-state {
+  flex: none;
+  min-height: 36px;
+  padding: 0 var(--space-xs);
+  border: 0;
+  background: none;
+  color: var(--color-weak);
+  font-size: var(--text-meta);
+  cursor: pointer;
+}
+
+.sync-state.stopped {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-bold);
 }
 
 .search {
@@ -242,7 +253,6 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-xs);
   min-width: 0;
 }
 
@@ -250,667 +260,126 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
   flex: 1;
   min-width: 0;
   min-height: 36px;
-  padding: 0 var(--space-md);
-  border-color: var(--color-surface-hover);
-  background: var(--color-surface-hover);
+  padding: 0 calc(100px + var(--space-lg)) 0 var(--space-md); /* the width of "Search options 2" */
 }
 
-.search .search-input:focus {
-  background: var(--color-surface);
+.search-conditions {
+  position: absolute;
+  right: 4px;
+  min-height: 28px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-weak);
+  font-size: var(--text-meta);
+  cursor: pointer;
 }
 
-.search-count {
-  white-space: nowrap;
+.search-conditions:hover {
+  background: var(--color-hover);
 }
 
 .search-filters {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   left: 0;
+  z-index: 8;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-sm) var(--space-lg);
-  margin-top: var(--space-sm);
-  padding: var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-}
-
-/* Header of the options and import pages */
-.page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-lg);
-  margin-bottom: var(--space-lg);
-}
-
-.page-header .page-total {
-  margin: 0;
-  font-size: var(--text-headline);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--line-height-headline);
-}
-
-/* Folder chips and list tools */
-.list-page {
-  max-width: 960px;
-  padding-top: var(--space-lg);
-}
-
-.list-head {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-md);
-  margin-bottom: var(--space-lg);
-}
-
-.folder-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-
-.chip-slot {
-  position: relative;
-  display: inline-flex;
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  max-width: 240px;
-  height: 28px;
-  padding: 0 var(--space-md);
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--color-on-surface-weak);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.chip:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-on-surface);
-}
-
-.chip[aria-current] {
-  background: var(--color-on-surface);
-  color: var(--color-surface);
-}
-
-.chip-drop {
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-sm);
-  pointer-events: none;
-}
-
-.chip-gap {
-  width: 1px;
-  height: 16px;
-  margin: 0 var(--space-xs);
-  background: var(--color-border);
-}
-
-.list-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-md);
-  margin-left: auto;
-}
-
-.list-tools .page-total {
-  margin: 0;
-  font-size: var(--text-body);
-  font-weight: var(--font-weight-regular);
-}
-
-.list-tools select {
-  min-height: 28px;
-  padding: 0 var(--space-xs);
-  border-color: var(--color-surface);
-  color: var(--color-on-surface-weak);
-}
-
-.list-tools select:hover {
-  background: var(--color-surface-hover);
-}
-
-.folder-result {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0 0 var(--space-sm);
-}
-
-/* Groups */
-.groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xl);
-}
-
-.group-head {
-  position: sticky;
-  top: var(--top-bar-height);
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  min-height: 32px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
-}
-
-.group-label {
-  min-width: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  background: none;
-  font-weight: var(--font-weight-bold);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.group-head .meta {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.group-title-input {
-  min-width: 0;
-  font-weight: var(--font-weight-bold);
-}
-
-/* The free width of the head is the group's drag handle. */
-.group-drag {
-  flex: 1;
-  align-self: stretch;
-  cursor: grab;
-}
-
-.group-actions {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.restore-all,
-.delete-all {
-  height: 28px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-sm);
-  font-weight: var(--font-weight-bold);
-}
-
-.restore-all:hover {
-  background: var(--color-primary-tint);
-  text-decoration: none;
-}
-
-.delete-all {
-  color: var(--color-on-surface-weak);
-  visibility: hidden;
-}
-
-.delete-all:hover {
-  background: var(--color-surface-hover);
-  color: var(--color-on-surface);
-  text-decoration: none;
-}
-
-.group-head:hover .delete-all,
-.group-head:focus-within .delete-all {
-  visibility: visible;
-}
-
-/* Menus */
-.menu {
-  display: flex;
-  flex-direction: column;
-  min-width: 200px;
-  padding: var(--space-xs);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-}
-
-.item-menu,
-.select-menu {
-  position: fixed;
-  z-index: 3;
-  box-sizing: border-box;
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-}
-
-.menu button {
-  flex: none;
-  padding: var(--space-xs) var(--space-md);
-  white-space: nowrap;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-field {
-  display: flex;
-  gap: var(--space-sm);
-  align-items: center;
-  padding: var(--space-xs) var(--space-md);
-}
-
-.menu [aria-checked='true']::after {
-  content: ' ✓';
-}
-
-.menu hr {
-  width: 100%;
-  margin: var(--space-xs) 0;
-  border: 0;
-  border-top: 1px solid var(--color-border);
-}
-
-.menu button:hover,
-.menu button:focus-visible {
-  background: var(--color-surface-hover);
-}
-
-/* Tab rows */
-.tabs {
-  min-height: var(--line-height-body);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tab {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 var(--space-md);
-  min-height: 32px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-sm);
-}
-
-.tab:hover,
-.tab:focus-within {
-  background: var(--color-surface-hover);
-}
-
-/* Ticks sit in the page margin, so showing them moves no title. The whole margin beside a row is the tick's target. */
-.tick {
-  position: absolute;
-  top: 0;
-  left: calc(0px - var(--space-lg) - var(--space-sm));
-  display: grid;
-  place-items: center;
-  justify-items: end;
-  width: calc(var(--space-lg) + var(--space-sm));
-  height: 32px;
-  cursor: pointer;
-  visibility: hidden;
-}
-
-.tick:has(:checked),
-.tick-shown,
-.tab:hover .tick,
-.tab:focus-within .tick,
-.group-head:hover .tick,
-.group-head:focus-within .tick {
-  visibility: visible;
-}
-
-.tab-icon {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-sm);
-}
-
-/* A link with no favicon keeps the column of icons even. */
-.tab-icon-none {
-  color: var(--color-on-surface-weak);
-}
-
-.tab-link {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-on-surface);
-  text-decoration: none;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.tab-end {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-xs);
-  max-width: 50%;
-}
-
-.tab-url {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.row-action {
-  visibility: hidden;
-}
-
-/* A locked group's rows have no delete button. The slot keeps their domains in line with other groups. */
-.row-action-slot {
-  flex: none;
-  width: 28px;
-}
-
-.tab:hover .row-action,
-.tab:focus-within .row-action,
-.row-action[aria-expanded='true'] {
-  visibility: visible;
-}
-
-.notes {
-  margin: 0 0 var(--space-sm);
-  padding: 0 var(--space-sm);
-  white-space: pre-wrap;
-}
-
-.tab-notes {
-  max-width: 30%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.notes-input {
-  box-sizing: border-box;
-  flex-basis: 100%;
-  width: 100%;
-  min-height: 60px;
-  margin: var(--space-xs) 0;
-}
-
-.tab-title-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.drop-new-group {
-  margin-top: var(--space-lg);
-  padding: var(--space-md);
-  border: 1px dashed var(--color-primary);
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-tint);
-}
-
-.drop-new-group.hidden {
-  height: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-}
-
-.empty {
-  max-width: 480px;
-}
-
-.drop-target {
-  outline: 1px dashed var(--color-primary);
-}
-
-/* The dragged row carries ticked items with it. svelte-dnd-action fixes its position, so the badge anchors to it. */
-[data-drag-count]::after {
-  position: absolute;
-  top: calc(-1 * var(--space-sm));
-  right: calc(-1 * var(--space-sm));
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-md);
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-  font-weight: var(--font-weight-bold);
-  content: attr(data-drag-count);
-}
-
-/* Shown while items are ticked. It floats so the list under it keeps its place. */
-.selection-bar {
-  position: fixed;
-  bottom: var(--space-lg);
-  left: 50%;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-md);
-  max-width: calc(100vw - 64px);
-  padding: var(--space-sm) var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-float);
-  transform: translateX(-50%);
-}
-
-.pager {
-  display: flex;
-  gap: var(--space-md);
-  padding: var(--space-lg) var(--space-sm);
-}
-
-/* Options, import, and popup pages */
-.choice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  margin: 0 0 var(--space-lg);
-  padding: 0;
-  border: 0;
-}
-
-.choice legend {
-  margin-bottom: var(--space-xs);
-  padding: 0;
-  color: var(--color-on-surface-weak);
-}
-
-.section-title {
-  margin: var(--space-xl) 0 var(--space-md);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--color-border);
-  font-size: var(--text-body);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--line-height-body);
-}
-
-.text-block {
-  width: 100%;
-  min-height: 240px;
-  font-family: ui-monospace, monospace;
-}
-
-.bookmark-tree {
-  margin: 0;
-  padding-left: var(--space-lg);
-  list-style: none;
-}
-
-.placeholder-url {
-  flex: 1;
-  font-family: ui-monospace, monospace;
-}
-
-.row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  max-width: 480px;
-  margin-bottom: var(--space-md);
-  color: var(--color-on-surface-weak);
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-sm);
-  margin: var(--space-lg) 0 0;
-}
-
-.notice {
-  margin: 0 0 var(--space-lg);
-  padding: var(--space-md);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-hover);
-}
-
-.notice > :first-child {
-  margin-top: 0;
-}
-
-.recovery-key {
-  font-family: ui-monospace, monospace;
-}
-
-.field:has(.recovery-key) {
-  max-width: none;
-}
-
-.shown-key {
-  display: block;
-  font-size: var(--text-headline);
-  font-weight: var(--font-weight-bold);
-  line-height: var(--line-height-headline);
-}
-
-.shown-key span {
-  white-space: nowrap;
-}
-
-.pair-code {
-  font-size: var(--text-headline);
-  font-weight: var(--font-weight-bold);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--line-height-headline);
-}
-
-.device {
-  max-width: 480px;
-  min-height: 32px;
-}
-
-.device > :first-child {
-  flex: 1;
-}
-
-.dialog {
-  width: 480px;
-  max-width: 90vw;
+  gap: var(--space-md) var(--space-xl);
   padding: var(--space-lg);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-on-surface);
+  border-radius: var(--radius-lg);
+  background: var(--color-float);
   box-shadow: var(--shadow-float);
 }
 
-.dialog .section-title {
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
+/* The one large inverted surface: sync stopped, and what to do about it. */
+.sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+  padding: var(--space-md) var(--space-md) var(--space-md) var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-ink);
+  color: var(--color-on-ink);
 }
 
-.dialog-list {
-  max-height: 50vh;
-  margin: var(--space-md) 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
+.sync-bar .button {
+  border-color: var(--color-on-ink);
+  background: var(--color-on-ink);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-bold);
 }
 
-.dialog-list li {
-  padding: var(--space-xs) 0;
+.sync-bar :focus-visible {
+  outline-color: var(--color-on-ink);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-xxl);
+}
+
+.tree {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+}
+
+/* What floats: menus and dialogs. */
+.menu,
+.dialog {
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-float);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
 }
 
 @media (width <= 640px) {
-  :root {
-    --top-bar-height: calc(36px + 2 * var(--space-sm) + 1px);
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
   }
 
-  .top-bar-in {
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+  .tree {
+    z-index: 2;
+    max-height: 40vh;
+    border-bottom: 1px solid var(--color-ink);
+    background: var(--color-ground);
   }
 
-  /* A narrow row keeps the title and drops what the menu or a wider window also shows. */
-  .brand-name,
-  .tab-url,
-  .delete-all,
-  .group-head .meta {
-    display: none;
+  /* The panel takes the page's width, not the short field's. */
+  .search {
+    position: static;
   }
 
-  main {
-    padding: var(--space-lg) var(--space-md);
+  .search .search-input {
+    padding-right: var(--space-sm);
   }
 
-  /* The left margin still holds the ticks. */
-  .list-page {
-    padding-left: var(--space-xl);
+  .search-conditions {
+    position: static;
+    margin-left: var(--space-xs);
   }
 
-  .list-head {
-    flex-direction: column;
+  /* A long state takes a second line, so the search field keeps its width. */
+  .sync-state {
+    max-width: 88px;
+    text-align: right;
   }
 
-  .list-tools {
-    margin-left: 0;
+  .sync-bar {
+    align-items: flex-start;
   }
-}
-
-/* The rectangle a drag on empty page space draws to select rows. */
-.marquee {
-  position: fixed;
-  z-index: 3;
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-sm);
-  background: var(--color-primary-tint);
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.marquee-active {
-  user-select: none;
 }

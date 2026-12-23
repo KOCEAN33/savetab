@@ -82,6 +82,13 @@ export class Tx implements ItemSource {
     return [...this.pending.values()];
   }
 
+  /** Each changed record as stored before this transaction. No `before` means the transaction created it. */
+  async changes(): Promise<{ before: ItemRecord | undefined; after: ItemRecord }[]> {
+    const out = [];
+    for (const after of this.pending.values()) out.push({ before: await this.src.get(after.id), after });
+    return out;
+  }
+
   private async overlay(base: Promise<ItemRecord[]>, keep: (r: ItemRecord) => boolean): Promise<ItemRecord[]> {
     const out = (await base).filter((r) => !this.pending.has(r.id));
     for (const r of this.pending.values()) if (keep(r)) out.push(r);

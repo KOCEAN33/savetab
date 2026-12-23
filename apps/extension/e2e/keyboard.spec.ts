@@ -1,21 +1,19 @@
-import { expect, onetabPage, openPages, openUrls, sendWindow, SITE, test } from './fixtures';
+import { expect, linkRow, listWith, newFolder, onetabPage, openPages, openUrls, sendWindow, shownGroups, SITE, test, treeRow } from './fixtures';
 
-test('keys move between rows, fold a group, and open a tab', async ({ context, worker, extensionId }) => {
+test('keys move between rows, fold a group, and open a link', async ({ context, worker, extensionId }) => {
   await openPages(context, ['k1', 'k2']);
   await sendWindow(worker);
   const list = await onetabPage(context, extensionId);
   const main = list.getByRole('main');
+  const head = main.locator('.group-head');
 
-  // Tab from the control just above the list lands on the first row.
-  await main.getByRole('combobox', { name: 'Sort groups' }).focus();
-  await list.keyboard.press('Tab');
-  const head = main.getByRole('treeitem', { name: '2 tabs' });
-  await expect(head).toBeFocused();
-
+  await head.focus();
   await list.keyboard.press('ArrowLeft');
   await expect(main.locator('.tab-link')).toHaveCount(0);
+  await expect(head.locator('.group-label')).toHaveText('Page k1 and 1 more');
   await list.keyboard.press('ArrowRight');
   await expect(main.locator('.tab-link')).toHaveCount(2);
+  await expect(head.locator('.group-label')).toHaveText(/^Saved today \d\d:\d\d, 2 links$/);
 
   await list.keyboard.press('ArrowDown');
   await list.keyboard.press('ArrowDown');
@@ -36,45 +34,57 @@ test('keys move between rows, fold a group, and open a tab', async ({ context, w
   await expect(main.locator('li.tab').first()).not.toBeFocused();
 });
 
-test('Backspace goes to the parent folder, / and Alt+/ focus search', async ({ context, worker, extensionId }) => {
-  await openPages(context, ['p1']);
-  await sendWindow(worker);
-  const list = await onetabPage(context, extensionId);
-  const main = list.getByRole('main');
-  const nav = main.getByRole('navigation', { name: 'Folders' });
-  const outer = nav.getByRole('button', { name: 'Outer', exact: true });
-  const inner = nav.getByRole('button', { name: 'Inner', exact: true });
-  await nav.getByRole('button', { name: 'New folder' }).click();
-  await list.getByRole('textbox', { name: 'Folder name' }).fill('Outer');
-  await list.keyboard.press('Enter');
-  await outer.click();
-  await nav.getByRole('button', { name: 'New folder' }).click();
-  await list.getByRole('textbox', { name: 'Folder name' }).fill('Inner');
-  await list.keyboard.press('Enter');
+test('Alt with an arrow moves the focused link, group, or folder, and the focus stays on it', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B'], ['C']]);
+  await linkRow(list, 'A').focus();
+  await list.keyboard.press('Alt+ArrowDown');
+  await expect.poll(() => shownGroups(list)).toEqual(['B A', 'C']);
+  await expect(linkRow(list, 'A')).toBeFocused();
+  await list.keyboard.press('Alt+ArrowDown');
+  await expect.poll(() => shownGroups(list)).toEqual(['B', 'A C']);
+  await expect(linkRow(list, 'A')).toBeFocused();
+  await list.locator('.float-bar').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => shownGroups(list)).toEqual(['B A', 'C']);
 
-  // A folder has no row of its own, so a group inside Inner gives the keys a row to start from.
-  await nav.getByRole('button', { name: 'All tabs' }).click();
-  await main.locator('section[aria-label="1 tab"]').getByRole('button', { name: 'More…' }).click();
-  await list.getByRole('menuitem', { name: 'Move…' }).click();
-  const dialog = list.getByRole('dialog', { name: 'Move to' });
-  await dialog.getByRole('textbox', { name: 'Find a location' }).fill('inner');
-  await dialog.getByRole('button', { name: 'Inner' }).click();
-  await expect(main.locator('.tab-link')).toHaveCount(0);
+  await list.locator('.group-head').nth(1).focus();
+  await list.keyboard.press('Alt+ArrowUp');
+  await expect.poll(() => shownGroups(list)).toEqual(['C', 'B A']);
 
-  await outer.click();
-  await inner.click();
-  await expect(inner).toHaveAttribute('aria-current', 'page');
-  await main.getByRole('treeitem', { name: '1 tab' }).focus();
+  await newFolder(list, 'One');
+  await newFolder(list, 'Two');
+  await treeRow(list, 'Two').locator('.tree-name').focus();
+  await list.keyboard.press('Alt+ArrowUp');
+  await expect(list.locator('.tree-folder .tree-name')).toHaveText(['Two', 'One']);
+});
+
+test('Space picks the focused link, and Escape clears the selection', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B']]);
+  await linkRow(list, 'A').focus();
+  await list.keyboard.press('Space');
+  await list.keyboard.press('ArrowDown');
+  await list.keyboard.press('Space');
+  await expect(list.getByRole('toolbar', { name: 'Selection' })).toContainText('2 selected');
+  await list.keyboard.press('Escape');
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+});
+
+test('Backspace goes to the folder, / and Alt+/ focus search', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A']]);
+  await newFolder(list, 'Dev');
+  await treeRow(list, 'New group').locator('.tree-name').click();
+  await list.getByRole('textbox', { name: 'Group name' }).fill('Inner');
+  await list.keyboard.press('Enter');
+  const current = list.locator('.tree [aria-current]');
+  await expect(current).toHaveText('Inner');
+  await list.locator('main .group-head').focus();
   await list.keyboard.press('Backspace');
-  await expect(outer).toHaveAttribute('aria-current', 'page');
-  await expect(inner).not.toHaveAttribute('aria-current', 'page');
+  await expect(current).toHaveText('Dev');
 
-  await inner.click();
-  await main.getByRole('treeitem', { name: '1 tab' }).focus();
+  await list.locator('main .group-head').focus();
   await list.keyboard.press('Alt+Slash');
   await expect(list.getByRole('searchbox', { name: 'Search' })).toBeFocused();
-  await list.getByRole('button', { name: 'Filters' }).click();
-  await expect(list.getByRole('combobox', { name: 'In folder' }).locator('option:checked')).toHaveText(/Inner/);
+  await list.getByRole('button', { name: /^Search options/ }).click();
+  await expect(list.getByRole('combobox', { name: 'In folder' }).locator('option:checked')).toHaveText('Dev');
 
   await list.locator('body').click({ position: { x: 5, y: 5 } });
   await list.keyboard.press('/');

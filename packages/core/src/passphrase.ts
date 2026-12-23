@@ -4,7 +4,7 @@ import { CryptoError, KEY_BYTES, openWrap, sealWrap } from './crypto';
 /**
  * The passphrase wrap of the account key (docs/plans/onetab-parity.md P4). Its own package entry,
  * `@savetab/core/passphrase`, keeps hash-wasm out of every bundle that does not import it: Argon2id
- * at 64 MiB runs on the account page, never in the background.
+ * at 64 MiB runs on the settings screen, never in the background.
  */
 
 /** The bounds of a passphrase, in code points after NFKC. */

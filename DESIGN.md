@@ -1,141 +1,157 @@
 ---
 version: alpha
 name: savetab
-description: A tab list page that heavy-tab users scan to find, restore, and tidy hundreds of stored tabs.
+description: A list of stored links that people sort into groups and later restore a whole group from.
 colors:
-  surface: "#ffffff"
-  surface-hover: "#f6f7f8"
-  on-surface: "#1b1d21"
-  on-surface-weak: "#6b7078"
-  border: "#e4e6e9"
-  primary: "#1f6feb"
-  on-primary: "#ffffff"
-  primary-tint: "#e8f0fe"
-  danger: "#c62828"
-  dark-surface: "#17181b"
-  dark-surface-hover: "#1f2125"
-  dark-on-surface: "#e8e9eb"
-  dark-on-surface-weak: "#9a9fa8"
-  dark-border: "#2e3136"
-  dark-primary: "#6ea8fe"
-  dark-on-primary: "#111111"
-  dark-primary-tint: "#1c2a44"
-  dark-danger: "#ef8a80"
+  ground: "#ebebeb"
+  panel: "#ffffff"
+  hover: "#f1f1f1"
+  held: "#dadada"
+  float: "#ffffff"
+  ink: "#161616"
+  on-ink: "#ffffff"
+  weak: "#595959"
+  line: "#d6d6d6"
+  control: "#7c7c7c"
+  dark-ground: "#0e0e0e"
+  dark-panel: "#1c1c1c"
+  dark-hover: "#282828"
+  dark-held: "#3a3a3a"
+  dark-float: "#262626"
+  dark-ink: "#ededed"
+  dark-on-ink: "#141414"
+  dark-weak: "#a8a8a8"
+  dark-line: "#2e2e2e"
+  dark-control: "#7c7c7c"
+  dark-favicon-plate: "#dcdcdc"
 typography:
-  body-md:
+  meta:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 16px
+  body:
     fontFamily: system-ui
     fontSize: 14px
     fontWeight: 400
     lineHeight: 20px
-  title-md:
+  link-title:
     fontFamily: system-ui
-    fontSize: 14px
-    fontWeight: 600
+    fontSize: 15px
+    fontWeight: 400
     lineHeight: 20px
-  headline-lg:
+  group-title:
     fontFamily: system-ui
-    fontSize: 18px
+    fontSize: 16px
     fontWeight: 600
     lineHeight: 24px
-    letterSpacing: 0px
+  page-title:
+    fontFamily: system-ui
+    fontSize: 20px
+    fontWeight: 600
+    lineHeight: 28px
 rounded:
-  sm: 6px
-  md: 10px
+  sm: 4px
+  md: 8px
+  lg: 12px
 spacing:
   xs: 4px
   sm: 8px
   md: 12px
-  lg: 20px
-  xl: 32px
+  lg: 16px
+  xl: 20px
+  xxl: 32px
 components:
+  page:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+  group-panel:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.lg}"
+    padding: 8px
+  link-row:
+    textColor: "{colors.ink}"
+    typography: "{typography.link-title}"
+    rounded: "{rounded.sm}"
+    height: 40px
+  link-row-hover:
+    backgroundColor: "{colors.hover}"
+  link-row-selected:
+    backgroundColor: "{colors.held}"
+  meta-text:
+    textColor: "{colors.weak}"
+    typography: "{typography.meta}"
+  sync-problem:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
+    rounded: "{rounded.lg}"
   button-primary:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
-    rounded: "{rounded.sm}"
-  button-danger:
-    backgroundColor: "{colors.danger}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.sm}"
-  search-field:
-    backgroundColor: "{colors.surface-hover}"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.sm}"
-  tab-row:
-    textColor: "{colors.on-surface}"
-    typography: "{typography.body-md}"
-    rounded: "{rounded.sm}"
-  tab-row-hover:
-    backgroundColor: "{colors.surface-hover}"
-  group-header:
-    textColor: "{colors.on-surface}"
-    typography: "{typography.title-md}"
-  meta-line:
-    textColor: "{colors.on-surface-weak}"
-    typography: "{typography.body-md}"
-  folder-chip-current:
-    backgroundColor: "{colors.on-surface}"
-    textColor: "{colors.surface}"
-    rounded: "{rounded.sm}"
-  menu:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-ink}"
     rounded: "{rounded.md}"
+  field:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.md}"
+  field-border:
+    backgroundColor: "{colors.control}"
   divider:
-    backgroundColor: "{colors.border}"
-  drop-area:
-    backgroundColor: "{colors.primary-tint}"
-    textColor: "{colors.on-surface}"
+    backgroundColor: "{colors.line}"
+  menu:
+    backgroundColor: "{colors.float}"
+    rounded: "{rounded.lg}"
 ---
 
 ## Overview
 
-Heavy-tab users open the list after storing a window, or to find one tab among hundreds. They search or scan titles and restore by click. Density: compact. A row is 32px tall, so a laptop screen shows about 22 tabs. The page is one quiet column: a search field on top, then groups of rows, with actions out of sight until the pointer or the keyboard reaches a row.
+The owner stores links, sorts them into groups, and later restores a whole group. Links are what shows. The interface around them is gray and white, and a site's favicon is the only color on the page. `apps/extension/e2e/shots.spec.ts` pictures the screens in `/tmp/savetab-shots`.
 
 ## Colors
 
-- Accent `primary`: #1f6feb. Why: the accent marks the one action that opens tabs, "Restore all", and users read blue as a link that opens. Used only for that action, the keyboard focus ring, and the one primary button in a dialog.
-- Surface and text: white surface, #1b1d21 text, #6b7078 for meta text (counts, age, domains). `surface-hover` #f6f7f8 fills the search field and the row under the pointer. Why: tab titles are the content, so they take the full text color and everything else steps back. #6b7078 keeps 4.5:1 contrast on both surfaces.
-- Status colors: `danger` #c62828 for the confirm-delete action only. Locked and starred states use text and a glyph, not color.
-- Dark theme: the `dark-*` colors replace their light counterparts one for one. Why: a list page left open all day should not glare at night. Each text color keeps 4.5:1 on `dark-surface`. They apply under `prefers-color-scheme: dark` when `<html>` has no `data-theme`, and always under `data-theme="dark"`. The list page top bar cycles Automatic, Light, Dark.
+- No hue. Why: every link brings its own favicon color, and a colored interface would compete with it.
+- Three neutral steps carry structure: `ground` is the page, `panel` holds one group, `held` marks what is selected or open. `hover` is only for the row under the pointer.
+- A large `ink` surface means a sync state that needs the user. Why: with no hue, inversion is the strongest mark, and it stays strong only while nothing else that size uses it. Small `ink` marks a primary button, a tick, the label at the pointer during a drag, and the drop line.
+- Two text strengths: `ink` for titles and actions, `weak` for counts, times, addresses, and a label the user did not write.
+- `control` is the border of an input or a button, at 3:1 or more. `line` only divides.
+- Dark theme: the `dark-*` values replace their light counterparts one for one, and what floats is lighter than what it covers. A favicon sits on `dark-favicon-plate`, since sites draw icons for a light tab strip and a black one would vanish. They apply under `prefers-color-scheme: dark` when `<html>` has no `data-theme`, and always under `data-theme="dark"`.
 
 ## Typography
 
-- Family: system-ui. Why: stored titles are often Korean, and the system font renders Hangul and Latin at matched sizes without a webfont download.
-- Weights: 400 for text, 600 for group headers and page headings.
-- Size steps: 14px for all list text, 18px for page headings on the options and import pages. Why: a group header and its rows share one size, so weight and the space above the header carry the hierarchy and the column stays even. 18px is 1.29x the body.
+- Family: system-ui. Why: stored titles mix Korean and Latin, and the system font renders both at matched sizes with no font download.
+- Weights: 400, and 600 for names the user gave and primary actions.
+- Sizes: a link title is 15px, one step over the 14px interface around it, because links are what the page is for. 16px names a group, 20px the open folder or the sync state, 12px is for meta text.
 
 ## Layout
 
-- Spacing scale: 4, 8, 12, 20, 32. Tight inside a group (rows touch), 32 between groups, 12 between the favicon and the title.
-- Grid and max width: one centered column, max 960px on the list page and 760px on the form pages. Why: tab titles are long, and at 960px most titles and their domains fit one line on a laptop screen without the two drifting apart. Forms read better narrow.
-- The top bar sticks to the top of the viewport and holds the search field, so search stays one keystroke away at any scroll position. The head of the group being scrolled sticks under it, so its name and actions stay in reach inside a long group.
-- Folders are chips under the top bar: the path to the open folder, the open folder among its siblings, then its child folders. A sibling stays one click away. The list body holds groups only.
-- First thing the eye lands on: the search field, then the newest group's first tab titles.
+- Spacing scale: 4, 8, 12, 16, 20, 32. Rows in a panel touch, panels sit 16 apart, and the two columns 32.
+- One frame for every screen, at most 900px wide: the header, then a 220px tree beside the content. At 640px and below the tree sits on top. Why: titles rarely need more width, and a wider row pulls a title and its address apart.
+- A link row is 40px, a tree row 32px, a settings row 44px.
+- First thing the eye lands on: the link titles of the open place, or the inverted sync bar when there is one.
 
 ## Elevation & Depth
 
-Flat. One shadow, `0 8px 24px rgb(0 0 0 / 12%)`, marks the things that float over the list: menus, dialogs, and the selection toolbar. Each also carries a 1px border, so it holds its edge in the dark theme.
+Two levels. The page and its panels are flat and separate by tone. A menu, a dialog, the filter panel, and the selection bar float with a 1px `line` ring and one shadow.
 
 ## Shapes
 
-- Radius: 6px for buttons, inputs, chips, and the hover fill of a row. 10px for menus and dialogs. Why: two steps by element size, small controls and floating panels.
+- Radius by size: 4px for a row inside a panel and a checkbox, 8px for a control and a tree row, 12px for a panel and anything that floats.
 
 ## Motion
 
-- Easing: ease-out, 150ms.
-- What moves: drag and drop reflow of rows. Nothing else animates.
-- `prefers-reduced-motion`: drag reflow duration drops to 0.
+- Nothing in the list moves, during a drag or after it. Why: a target that shifts under the pointer is what made the drag feel wrong.
+- One animation: a dropped link holds the `held` tone, then fades to rest over 400ms, so the eye finds where it landed. `prefers-reduced-motion` removes it.
 
 ## Components
 
-Svelte components in `apps/extension/components/`. Shared styles in `apps/extension/styles/`: `tokens.css` holds the raw values, `base.css` the element and component rules. `Icon.svelte` holds every icon as an inline SVG path.
+Svelte components in `apps/extension/components/`. Styles in `apps/extension/styles/`: `tokens.css` holds the raw values, `base.css` the elements and the page frame, and one file per screen the rest. `Icon.svelte` holds every icon as an inline SVG path.
 
 ## Do's and Don'ts
 
-- Do show a group's count, age, and state as one weak meta line next to its title.
-- Do show row actions (delete, more) on hover and on keyboard focus only. A group head's "Delete all" follows the same rule, in the meta color.
-- Do give a group head's free width to dragging the group. A head holds no space without a function.
-- Do draw checkboxes and radios in CSS: a 16px box in `on-surface-weak`, filled `primary` with an `on-primary` check when ticked, and a radio as a 16px circle whose ring thickens in `primary` when chosen. A tick's click target is the whole margin cell beside its row.
-- Do select rows by a rectangle dragged from empty page space, by Ctrl/Cmd-click, and by Shift-click for a range. A drag that starts on a row moves the row.
+- Do say a state in words. Sync shows one only on a device that has an account. A device without one shows the action, "Sign in".
+- Do keep search conditions inside the search field, with the number in use on their button.
+- Do show row actions on hover and on keyboard focus, in the place of the address.
+- Do draw the favicon as the row's checkbox: the pointer on it shows the box, a selected row a tick.
 - Do give every icon button an accessible name and a tooltip with the same text.
-- Don't add cards, borders, or colored backgrounds around groups. Space separates them.
-- Don't use an icon for an action that changes the list in bulk. "Restore all" stays a word.
+- Don't put a border or a second panel inside a panel. Rows separate by height.
+- Don't use an icon for an action that opens or removes many links. "Restore all" stays a word.

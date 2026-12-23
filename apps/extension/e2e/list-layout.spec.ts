@@ -1,81 +1,75 @@
-import type { BrowserContext, Page } from '@playwright/test';
-import { drag, expect, SITE, test } from './fixtures';
+import { expect, linkRow, listWith, SITE, test } from './fixtures';
 
-/** Import `text` through the import page, then open the list page in the same tab. */
-async function importText(context: BrowserContext, extensionId: string, text: string): Promise<Page> {
-  const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
-  await page.getByRole('textbox', { name: 'Links to import' }).fill(text);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByRole('status').first()).toContainText('Imported');
-  await page.goto(`chrome-extension://${extensionId}/onetab.html`);
-  return page;
-}
-
-test('Delete all in the group head moves the group to the trash', async ({ context, extensionId }) => {
-  const list = await importText(context, extensionId, 'https://a.example/ | A\nhttps://b.example/ | B\n\nhttps://c.example/ | C');
-  const group = list.locator('main .group').first();
-  await group.locator('.group-head').hover();
-  await group.getByRole('button', { name: 'Delete all' }).click();
+test('Move to trash in the group menu trashes the group, and Undo brings it back', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B'], ['C']]);
+  await list.locator('main .group').first().getByRole('button', { name: 'More…' }).click();
+  await list.getByRole('menuitem', { name: 'Move to trash' }).click();
   await expect(list.locator('main .tab-link')).toHaveText(['C']);
-  await expect(list.getByRole('button', { name: 'Trash (1)' })).toBeVisible();
-});
-
-test('the head of the group being scrolled stays under the top bar', async ({ context, extensionId }) => {
-  const long = Array.from({ length: 60 }, (_, i) => `https://l${i}.example/ | L${i}`).join('\n');
-  const list = await importText(context, extensionId, `${long}\n\nhttps://z.example/ | Z`);
-  const head = list.locator('main .group-head').first();
-  await list.mouse.wheel(0, 900);
-  await expect.poll(async () => (await list.locator('main .tab-link').first().boundingBox())!.y).toBeLessThan(0);
-  const bar = (await list.locator('.top-bar').boundingBox())!;
-  const box = (await head.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-  expect(box.y).toBeLessThan(bar.y + bar.height + 8);
-});
-
-test('a group drags by the empty space after its date', async ({ context, extensionId }) => {
-  const list = await importText(context, extensionId, 'https://a.example/ | A\n\nhttps://b.example/ | B');
-  const [top, bottom] = [list.locator('main .group').nth(0), list.locator('main .group').nth(1)];
-  const meta = (await top.locator('.group-head > .meta').boundingBox())!;
-  const actions = (await top.locator('.group-actions').boundingBox())!;
-  const handle = top.getByLabel('Drag 1 tab');
-  const box = (await handle.boundingBox())!;
-  expect(box.x).toBeGreaterThanOrEqual(meta.x + meta.width);
-  expect(box.x + box.width).toBeLessThanOrEqual(actions.x);
-  expect(box.width).toBeGreaterThan(200);
-  await drag(list, handle, bottom);
-  await expect(list.locator('main .tab-link')).toHaveText(['B', 'A']);
+  const trash = list.locator('.tree-row').filter({ hasText: 'Trash' }).locator('.meta');
+  await expect(trash).toHaveText('1');
+  await list.locator('.float-bar').getByRole('button', { name: 'Undo' }).click();
+  await expect(list.locator('main .tab-link')).toHaveText(['A', 'B', 'C']);
+  await expect(trash).toHaveText('0');
 });
 
 test('an imported link shows its site favicon, and a site without one shows none', async ({ context, extensionId }) => {
-  const list = await importText(context, extensionId, `${SITE}/some/page | F\nhttps://nothing.invalid/ | N`);
-  const icon = list.locator('main .tab').filter({ hasText: 'F' }).locator('.tab-icon');
+  const list = await listWith(context, extensionId, []);
+  await list.locator('.list-page').evaluate((el, site) => {
+    const data = new DataTransfer();
+    data.setData('text/html', `<a href="${site}/some/page">Found</a> <a href="https://nothing.invalid/">None</a>`);
+    el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, SITE);
+  const icon = linkRow(list, 'Found').locator('img');
   await expect(icon).toHaveAttribute('src', `${SITE}/favicon.ico`);
   await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
-  await expect(list.locator('main .tab').filter({ hasText: 'N' }).locator('img')).toHaveCount(0);
+  await expect(linkRow(list, 'None').locator('img')).toHaveCount(0);
 });
 
-test('a rectangle dragged from the empty margin selects the rows it covers', async ({ context, extensionId }) => {
-  const list = await importText(context, extensionId, 'https://m1.example/ | M1\nhttps://m2.example/ | M2\nhttps://m3.example/ | M3');
-  const rows = list.locator('main .tab');
-  const first = (await rows.nth(0).boundingBox())!;
-  const second = (await rows.nth(1).boundingBox())!;
-  const x = first.x - 60;
-  await list.mouse.move(x, first.y + 4);
-  await list.mouse.down();
-  await list.mouse.move(first.x + 100, second.y + second.height / 2, { steps: 8 });
+test('a rectangle dragged from empty space selects links across groups, and Shift adds to them', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B'], ['C', 'D'], ['E']]);
+  const draw = async (from: string, to: string) => {
+    const a = (await linkRow(list, from).boundingBox())!;
+    const b = (await linkRow(list, to).boundingBox())!;
+    await list.mouse.move(a.x - 20, a.y + a.height / 2);
+    await list.mouse.down();
+    await list.mouse.move(b.x + 100, b.y + b.height / 2, { steps: 4 });
+  };
+  const bar = list.getByRole('toolbar', { name: 'Selection' });
+  await draw('B', 'C');
   await list.mouse.up();
-  await expect(list.getByRole('checkbox', { name: /^Select M/, checked: true })).toHaveCount(2);
-  await expect(list.getByRole('checkbox', { name: 'Select M3' })).not.toBeChecked();
-  await expect(list.locator('main .tab-link')).toHaveText(['M1', 'M2', 'M3']);
+  await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await expect(bar).toContainText('2 selected, from 2 groups');
+
+  await list.keyboard.down('Shift');
+  await draw('E', 'E');
+  await list.mouse.up();
+  await list.keyboard.up('Shift');
+  await expect(bar).toContainText('3 selected, from 3 groups');
+
+  await draw('A', 'A');
+  await expect(bar).toContainText('1 selected');
+  await list.keyboard.press('Escape');
+  await expect(bar).toContainText('3 selected, from 3 groups');
+  await list.mouse.up();
+
+  await list.mouse.click(5, 300);
+  await expect(bar).toHaveCount(0);
+  await expect(list.locator('main .tab-link')).toHaveText(['A', 'B', 'C', 'D', 'E']);
 });
 
-test('a click anywhere in the margin beside a row ticks it', async ({ context, extensionId }) => {
-  const list = await importText(context, extensionId, 'https://t1.example/ | T1\nhttps://t2.example/ | T2');
-  const row = list.locator('main .tab').first();
-  const box = (await row.boundingBox())!;
-  await row.hover();
-  await list.mouse.click(box.x - 26, box.y + 3);
-  await expect(list.getByRole('checkbox', { name: 'Select T1' })).toBeChecked();
-  await expect(list.getByRole('checkbox', { name: 'Select T2' })).not.toBeChecked();
+test('the favicon is the checkbox of its row', async ({ context, extensionId }) => {
+  const list = await listWith(context, extensionId, [['A', 'B']]);
+  const icon = (await linkRow(list, 'A').locator('.row-icon').boundingBox())!;
+  await list.mouse.click(icon.x + icon.width / 2, icon.y + icon.height / 2);
+  await expect(list.getByRole('checkbox', { name: 'Select A' })).toBeChecked();
+  await expect(list.getByRole('checkbox', { name: 'Select B' })).not.toBeChecked();
 });
+
+for (const width of [1280, 700, 390]) {
+  test(`the page at ${width}px never scrolls sideways`, async ({ context, extensionId }) => {
+    const list = await listWith(context, extensionId, [['A'.repeat(200), 'B'], ['C']]);
+    await list.setViewportSize({ width, height: 800 });
+    await list.getByRole('checkbox', { name: 'Select C' }).check();
+    expect(await list.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+}

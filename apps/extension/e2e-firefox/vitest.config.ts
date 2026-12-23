@@ -9,5 +9,7 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 60_000,
     hookTimeout: 60_000,
+    // Playwright's default. A server answer can take longer than Vitest's 1 s.
+    expect: { poll: { timeout: 5000 } },
   },
 });

@@ -10,6 +10,7 @@ import { recentItem } from '@/lib/recent';
 import type { SendAction } from '@/lib/select';
 import { deviceSettingsItem, getDeviceSettings } from '@/lib/settings';
 import { sync, SYNC_ALARM } from '@/lib/sync';
+import { SYNC_NOW } from '@/lib/sync-state';
 import { ListView, SETTINGS_ID } from '@savetab/core';
 
 const COMMAND_SEND: Record<string, SendAction> = {
@@ -83,6 +84,12 @@ export default defineBackground(() => {
     if (alarm.name === BACKUP_ALARM) void takeBackup();
     if (alarm.name === SYNC_ALARM) void sync();
   });
+  browser.runtime.onMessage.addListener((message, _sender, respond) => {
+    if (message !== SYNC_NOW) return;
+    void sync().then(() => respond(true));
+    // Keeps the channel open until the cycle has ended.
+    return true;
+  });
   void browser.alarms.get(BACKUP_ALARM).then((alarm) => {
     if (!alarm) void browser.alarms.create(BACKUP_ALARM, { periodInMinutes: BACKUP_PERIOD_MINUTES });
   });
@@ -104,7 +111,7 @@ export default defineBackground(() => {
     if (change.url) void refreshExcludeItem();
   });
   browser.windows.onFocusChanged.addListener(() => void refreshExcludeItem());
-  // liveQuery also sees writes from the OneTab and options pages.
+  // liveQuery also sees writes from the list page.
   liveQuery(() => db.items.get(SETTINGS_ID)).subscribe(() => void refreshExcludeItem());
   // Ceiling: every write rereads the whole list to rebuild "Send this tab to". Switch to a
   // query over groups if large lists make the background worker busy.

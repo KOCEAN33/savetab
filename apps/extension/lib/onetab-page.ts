@@ -3,13 +3,21 @@ import { getDeviceSettings } from './settings';
 
 export const ONETAB_PATH = '/onetab.html';
 
+/** The screens beside the tree that are not a place in the list. The URL hash names the open one. */
+export const VIEWS = ['settings', 'trash', 'io'] as const;
+export type View = (typeof VIEWS)[number];
+
 export function onetabUrl(): string {
   return browser.runtime.getURL(ONETAB_PATH);
 }
 
+/**
+ * An open list. A page on settings, trash, or import does not count: the user has something open there,
+ * such as a recovery key that shows once.
+ */
 async function findOneTab(): Promise<Browser.tabs.Tab | undefined> {
   const tabs = await browser.tabs.query({});
-  return tabs.find((t) => t.url?.startsWith(onetabUrl()));
+  return tabs.find((t) => t.url?.startsWith(onetabUrl()) && !VIEWS.some((v) => t.url!.endsWith(`#${v}`)));
 }
 
 /** Show the OneTab page in `windowId`, reusing an open one per the "Open OneTab" option. */

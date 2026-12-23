@@ -1,0 +1,253 @@
+/* The settings screen: the sync card, then rows of one setting each. `.disclosure` also serves the popup. */
+.settings > h2 {
+  margin: var(--space-xxl) 0 var(--space-xs);
+}
+
+/* The sync state and its one action. It is inverted while sync has stopped. */
+.sync-card {
+  padding: var(--space-xl);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+}
+
+.sync-card h2 {
+  font-size: var(--text-page);
+  line-height: var(--line-height-page);
+}
+
+/* This heading takes focus only so a screen reader reads the card that replaced the last one. */
+.sync-card h2:focus {
+  outline: none;
+}
+
+.sync-card p {
+  margin: var(--space-xs) 0 0;
+}
+
+.sync-card .sync-rest {
+  color: var(--color-weak);
+}
+
+.sync-card .sync-actions,
+.setting-open .sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+.sync-actions label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sync-form label {
+  display: block;
+  margin-top: var(--space-lg);
+}
+
+.sync-form input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  margin-top: var(--space-xs);
+  padding: 0 var(--space-md);
+}
+
+.sync-card input {
+  background: var(--color-ground);
+  color: var(--color-ink);
+}
+
+.settings [role='alert'] {
+  margin-top: var(--space-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.sync-card.stopped {
+  background: var(--color-ink);
+  color: var(--color-on-ink);
+}
+
+.stopped .button {
+  border-color: var(--color-on-ink);
+  background: var(--color-on-ink);
+  color: var(--color-ink);
+  font-weight: var(--font-weight-bold);
+}
+
+.stopped .button:hover {
+  border-color: var(--color-held);
+  background: var(--color-held);
+}
+
+.stopped :focus-visible {
+  outline-color: var(--color-on-ink);
+}
+
+.recovery-key {
+  font-family: ui-monospace, monospace;
+}
+
+.shown-key {
+  display: block;
+  margin-top: var(--space-lg);
+  font-size: var(--text-group);
+  line-height: var(--line-height-group);
+}
+
+.shown-key span {
+  white-space: nowrap;
+}
+
+/* One setting: its name, and its value or action at the end of the line. */
+.settings .setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: var(--space-xs) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.settings .setting.editing {
+  border-bottom: 0;
+}
+
+.setting > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.setting span + .meta,
+.setting span > .meta {
+  margin-left: var(--space-md);
+  white-space: nowrap;
+}
+
+.setting span > .setting-hint {
+  display: block;
+  margin: 0;
+  white-space: normal;
+}
+
+.setting > input,
+.setting > .meta {
+  margin-right: var(--space-sm);
+}
+
+.setting select {
+  max-width: 60%;
+  padding: 0 calc(12px + var(--space-md)) 0 var(--space-sm);
+  border: 0;
+  background: var(--icon-chevron) right 6px center / 12px no-repeat;
+  color: var(--color-weak);
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  appearance: none;
+}
+
+.setting select:hover {
+  background-color: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.setting option {
+  background: var(--color-float);
+  color: var(--color-ink);
+}
+
+/* A setting edited in place, under its row or instead of it. */
+.setting-open {
+  padding: var(--space-md) 0 var(--space-lg);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.editing + .setting-open {
+  padding-top: 0;
+}
+
+.setting-open p {
+  margin: var(--space-xs) 0 0;
+}
+
+.hosts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hosts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.host-form {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.host-form input {
+  flex: 1;
+  min-width: 0;
+}
+
+.disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure summary::before {
+  width: 12px;
+  height: 12px;
+  background: var(--icon-chevron);
+  content: '';
+}
+
+.disclosure:not([open]) summary::before {
+  transform: rotate(-90deg);
+}
+
+.disclosure h3 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-bold);
+}
+
+.disclosure h3.meta {
+  margin-top: var(--space-lg);
+  font-size: var(--text-meta);
+  font-weight: var(--font-weight-regular);
+}
+
+@media (width <= 640px) {
+  /* A long value takes a line of its own rather than losing its end. */
+  .settings .setting:has(> select) {
+    flex-wrap: wrap;
+    gap: 0 var(--space-lg);
+  }
+
+  .setting select {
+    max-width: 100%;
+    margin-left: auto;
+  }
+}
