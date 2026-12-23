@@ -7,7 +7,7 @@ Goal: the list, settings, and sync screens rebuilt on the wireframe the owner ap
 
 - `list-redesign/wireframe.html` is the approved structure and the working model of every drag rule. Open it in a browser. `node docs/plans/list-redesign/check.mjs` drives its rules and prints `errors []`.
 - `docs/specs/ui-constraints.md` holds what any design must respect.
-- `DESIGN.md` holds the visual design the owner chose, and `list-redesign/design.html` is the wireframe rendered with it (owner bbbae712 2026-12-23 20:15). Where the two pages differ, the design page wins.
+- `DESIGN.md` holds the visual design the owner chose, and `list-redesign/design.html` is the wireframe rendered with it (owner bbbae712 2026-12-23 20:17). Where the two pages differ, the design page wins.
 
 ## What the owner asked for
 
