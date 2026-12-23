@@ -129,7 +129,7 @@
   white-space: nowrap;
 }
 
-.setting .setting-hint {
+.setting span > .setting-hint {
   display: block;
   margin: 0;
   white-space: normal;
