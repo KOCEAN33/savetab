@@ -43,10 +43,42 @@ The wireframe leaves these out, and the build keeps them: selecting several grou
 
 ## Steps
 
-1. List page with the new drag code, then removal of `svelte-dnd-action`.
-2. Settings and sync page, with every sign-in step of the wireframe.
-3. Import and export, trash, send popup, and placeholder page in the new design.
-4. Docs that describe the old screens: `docs/specs/features.md` (page layout, folder depth), `docs/candidates.md` (UI findings this work closes), and the vault page `projects/savetab.md`.
+Every screen is built and merged on `list-redesign`. The rest closes the work.
+
+1. Findings of the data review of the merged branch (`Review findings` below), then the full suites green: `pnpm check`, `pnpm test`, `pnpm test:e2e`, `pnpm test:e2e:firefox`, `pnpm lint`. The test Postgres is the container `savetab-test-pg` on `127.0.0.1:55440` (user, password, and database `postgres`). Heavy commands go through `~/.claude/bin/heavy`, which queues.
+2. Look at the merged build in light and dark at 1280 and 390, Korean and English, with a judge per screen (Skill `ui-design`, After building). The screens were only judged on their own branches.
+3. Docs that describe the old screens: `docs/specs/features.md` (page layout, folder depth, the item menu), `docs/plans/onetab-parity.md` (options page, import page, sub-folder import, group ticks), `docs/candidates.md` (each UI review finding is closed, still true, or gone with its screen), and the vault page `projects/savetab.md` (its Status unit describes chips, one column, and a separate sync page). `CLAUDE.md` needs an owner-approved edit: `ListLayer` mounts `ItemMenu`, every menu goes through `Menu.svelte`, and there is no account or import-export page.
+4. Show the owner the built screens, with the choices below. Remove the container after the merge.
+
+## Choices the owner has not seen
+
+Made while building, open to change at the last step:
+
+- A made group's id starts with `made-`, since a new stored field would raise `OP_VERSION` and stop released devices. A copied group reads "made".
+- A selection holds links or groups, never both. Alt+Up/Down moves the focused link, group, or folder.
+- Sort and "Remove duplicates" for "Unsorted" sit behind the "..." of its row. "Delete all" is in the group menu, and a group's head no longer sticks while scrolling.
+- Root groups reorder by drag and have the full group menu. The wireframe drops both, the old screens had them.
+- Times read "today 14:05" and the last sync a date and time, where the wireframe says "just now" and "1 minute ago".
+- A save with settings, trash, or import open puts the list in a tab of its own, since settings may show a recovery key that appears once.
+- The device name can only be set at sign-in, since the server has no rename.
+- The extension icon is still blue. The design has no hue.
+
+## Review findings
+
+- Must fix: `undoChange` (`packages/core/src/undo.ts`) can put a link back under a group that was trashed after the undone change. The link then shows nowhere, and "Empty trash" purges it on every device. The write-back calls `rehome`, which acts on a purged parent and not on a trashed one. Three cases, the first two run against the core functions:
+  - An unnamed group holds `a` and `b`. Delete `a`, open `b` (the default removes it, so the group empties into the trash), then Undo.
+  - The same with `a` dragged to another group instead of deleted.
+  - `a` is dragged out of a named group, another page or device trashes that group, then Undo.
+  Fix in a second pass after the write-back loop: for each restored item that is live, bring back its trashed ancestors the way `restoreFromTrash` does. Inside the loop it would move a group's clocks before the group's own entry is compared. The cases go into `packages/core/test/place.test.ts` first.
+- Related, also on `main`: "Move back" on a group that was trashed because it emptied restores an empty hidden group, while its links stay in the trash as rows of their own. The trash label "a and N more" now promises the links.
+- Undo ignores a lock set after the change, and undoing a copy purges the copy even when another page moved it. No original link is lost.
+
+## State of the checks
+
+- On the merged branch: the extension's unit tests pass (112). `pnpm check` failed on a missing `texts` import in `e2e-firefox/pages.spec.ts`, which is fixed and not rerun. Neither browser suite nor `pnpm lint` has run on the merged branch. Each area's own specs passed on its branch.
+- New and not yet run: the "tabs stored while settings are open" test in `e2e/onetab.spec.ts`, and the extra bookmark assertions in `e2e/links-in.spec.ts`.
+- Seen once and not reproduced in five reruns: `e2e-firefox/sync.spec.ts` "a tab stored in one profile shows in the other" timed out waiting for the passphrase field, on a busy machine.
+- Once, under load: `TestRunWritesAStartLineAndAStopLine` in `apps/server/internal/wire` ("not ready within 10s"). The branch does not touch the server.
 
 ## Stops
 
