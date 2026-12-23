@@ -73,9 +73,25 @@ for (const lang of ['en', 'ko'] as const)
         await shot('dropped');
 
         await list.evaluate(() => scrollTo(0, 0));
-        await list.locator('.group-head .icon-button').last().click();
+        const more = list.locator('.group-head .icon-button').last();
+        // Clear of the result line, or the click scrolls the page and that closes the menu.
+        await more.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await list.waitForTimeout(300);
+        await more.click();
+        await list.getByRole('menu').waitFor();
         await shot('menu');
         await list.keyboard.press('Escape');
+        await list.evaluate(() => scrollTo(0, 0));
+        await list.locator('.search-input').fill('chrome');
+        await list.locator('.search-conditions').click();
+        await shot('search');
+        await list.keyboard.press('Escape');
+        await list.locator('.search-input').fill('');
+        for (const title of ['네이버 지도', '쿠팡', 'Entrypoints']) {
+          await linkRow(list, title).hover();
+          await linkRow(list, title).locator('.tab-delete').click();
+          await expect(linkRow(list, title)).toHaveCount(0);
+        }
         await treeRow(list, 'Homelab').locator('.tree-name').click();
         await list.mouse.move(0, 0);
         await shot('folder');

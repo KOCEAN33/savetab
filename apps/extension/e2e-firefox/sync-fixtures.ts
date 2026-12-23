@@ -1,4 +1,4 @@
-import { By, type WebDriver } from 'selenium-webdriver';
+import { By, until, type WebDriver } from 'selenium-webdriver';
 import { startSyncServer } from '../e2e/sync-server';
 import { evaluate, EXT, expect, find, test as base, texts, withFirefox, type Firefox } from './fixtures';
 
@@ -69,6 +69,8 @@ export async function signIn(ff: Firefox, server: string, deviceName: string): P
   await (await find(ff.driver, By.xpath(`//button[starts-with(normalize-space(), 'Device name')]`))).click();
   await fill(ff.driver, 'Device name', deviceName);
   await click(ff.driver, 'Sign in');
+  // Firefox takes from 0.3 s to over 6 s to open its login window and land on the redirect.
+  await ff.driver.wait(until.elementLocated(field('Passphrase')), 30_000);
 }
 
 /** Type a new passphrase twice and submit it with the button `submit`. */

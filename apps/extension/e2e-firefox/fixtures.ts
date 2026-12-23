@@ -46,8 +46,13 @@ export async function withFirefox(use: (ff: Firefox) => Promise<void>): Promise<
     const controlWindow = await driver.getWindowHandle();
     // Not a page of the list: savetab would show that one instead of opening the list.
     await driver.get(`${EXT}/placeholder.html`);
-    // Firefox's own UI language would pick the page language under "Automatic".
-    await driver.executeScript(`return browser.storage.local.set({ deviceSettings: { language: 'en' } })`);
+    // Firefox's own UI language would pick the page language under "Automatic". A page reloads itself
+    // when the setting changes or differs from the language kept in localStorage, and a reload under a
+    // test loses its elements. So both are set here, and the page is loaded again.
+    await driver.executeScript(
+      `localStorage.setItem('lang', 'en'); return browser.storage.local.set({ deviceSettings: { language: 'en' } })`,
+    );
+    await driver.get(`${EXT}/placeholder.html`);
     await driver.switchTo().window(siteWindow);
     await use({ driver, siteWindow, controlWindow });
   } finally {
