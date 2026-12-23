@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  afterOpen,
   createFolder,
   defaultSettings,
   editTab,
+  emptyTrash,
   importGroups,
   isMadeId,
   ListView,
@@ -11,6 +13,7 @@ import {
   mergeRecords,
   moveItems,
   placeItems,
+  restoreFromTrash,
   storeTabs,
   TOP,
   trashItems,
@@ -145,6 +148,45 @@ describe('undoChange', () => {
     expect(shape(s)).toBe('a b | c | d');
   });
 
+  // A group that emptied, or that another page trashed, comes back with the link it is restored into.
+  it('restores a deleted link when opening the last one has since emptied the group', async () => {
+    const { s, at } = await listOf('a b | c');
+    const undo = await run(s, (tx) => trashItems(tx, at('a')));
+    await s.transact((tx) => afterOpen(tx, at('b'), 'remove'));
+    expect(shape(s)).toBe('c');
+    await s.transact((tx) => undoChange(tx, undo));
+    expect(shape(s)).toBe('a | c');
+    await s.transact((tx) => emptyTrash(tx));
+    expect(shape(s)).toBe('a | c');
+  });
+
+  it('restores a moved link when opening the last one has since emptied its old group', async () => {
+    const { s, groups, at } = await listOf('a b | c');
+    const undo = await run(s, (tx) => placeItems(tx, at('a'), { parentId: groups[1]!, before: null }, false));
+    await s.transact((tx) => afterOpen(tx, at('b'), 'remove'));
+    expect(shape(s)).toBe('c a');
+    await s.transact((tx) => undoChange(tx, undo));
+    expect(shape(s)).toBe('a | c');
+    await s.transact((tx) => emptyTrash(tx));
+    expect(shape(s)).toBe('a | c');
+  });
+
+  it('restores a moved link when another device has since trashed its old group', async () => {
+    const { s, groups, at } = await listOf('a b | c');
+    await s.transact((tx) => updateItem(tx, groups[0]!, { title: 'Named' }));
+    const undo = await run(s, (tx) => placeItems(tx, at('a'), { parentId: groups[1]!, before: null }, false));
+    const other = new MemoryStore('dev2');
+    await other.applyRemote(s.log);
+    const seen = other.log.length;
+    await other.transact((tx) => trashItems(tx, [groups[0]!]));
+    await s.applyRemote(other.log.slice(seen));
+    expect(shape(s)).toBe('c a');
+    await s.transact((tx) => undoChange(tx, undo));
+    expect(shape(s)).toBe('a b | c');
+    await s.transact((tx) => emptyTrash(tx));
+    expect(shape(s)).toBe('a b | c');
+  });
+
   it('reaches a second device as ordinary ops', async () => {
     const { s, at } = await listOf('a b | c');
     const other = new MemoryStore('dev2');
@@ -156,6 +198,27 @@ describe('undoChange', () => {
     await other.applyRemote(s.log.slice(seen));
     expect(shape(other)).toBe('a b | c');
     expect(content(other)).toEqual(content(s));
+  });
+});
+
+describe('restoreFromTrash', () => {
+  it('brings back the links of an unnamed group that emptied', async () => {
+    const { s, groups, at } = await listOf('a b | c');
+    await s.transact((tx) => trashItems(tx, at('a')));
+    await s.transact((tx) => trashItems(tx, at('b')));
+    await s.transact((tx) => restoreFromTrash(tx, [groups[0]!]));
+    expect(shape(s)).toBe('a b | c');
+    expect(await s.trashed()).toEqual([]);
+  });
+
+  it('leaves the deleted links of a named group in the trash', async () => {
+    const { s, groups, at } = await listOf('a b | c');
+    await s.transact((tx) => updateItem(tx, groups[0]!, { title: 'Named' }));
+    await s.transact((tx) => trashItems(tx, at('a', 'b')));
+    await s.transact((tx) => trashItems(tx, [groups[0]!]));
+    await s.transact((tx) => restoreFromTrash(tx, [groups[0]!]));
+    expect(shape(s)).toBe(' | c');
+    expect((await s.trashed()).map((r) => r.title).sort()).toEqual(['a', 'b']);
   });
 });
 

@@ -423,7 +423,8 @@ export async function rehome(tx: Tx, rec: ItemRecord): Promise<void> {
 
 /**
  * Restore items with every trashed ancestor, so each is reachable from the root again. Under a
- * purged ancestor, the highest surviving item is re-homed.
+ * purged ancestor, the highest surviving item is re-homed. An unnamed group that would come back
+ * empty, so hidden, brings its trashed tabs.
  */
 export async function restoreFromTrash(tx: Tx, ids: Id[]): Promise<void> {
   for (const id of ids) {
@@ -439,6 +440,10 @@ export async function restoreFromTrash(tx: Tx, ids: Id[]): Promise<void> {
       top = at;
     }
     if (top) await rehome(tx, (await tx.get(top.id))!);
+    if (!isKind(rec, 'group') || rec.trashedAt == null || rec.title) continue;
+    const held = (await tx.children(id)).filter((r) => r.purged !== true);
+    if (held.some(isLive)) continue;
+    for (const tab of held) await tx.write(tab.id, { trashedAt: null, modifiedAt: tx.now });
   }
 }
 
