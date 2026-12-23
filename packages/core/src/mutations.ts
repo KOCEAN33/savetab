@@ -323,13 +323,23 @@ export interface BookmarkFolder {
 }
 
 /**
- * A bookmark folder becomes a savetab folder at the top of `parentId`: its sub-folders become
- * sub-folders in order, and its direct bookmarks one group below them. Returns the folder.
+ * A bookmark folder becomes a savetab folder at the top of the list, with its direct bookmarks as
+ * one group. Folders have one level, so each sub-folder follows as its own folder named
+ * "Parent / Child". Returns the folder made for `node`.
  */
-export async function importBookmarks(tx: Tx, node: BookmarkFolder, parentId: Id | null = null): Promise<Id> {
-  const id = await createFolder(tx, parentId, node.title);
-  await importGroups(tx, [node.links], id);
-  for (const sub of [...node.folders].reverse()) await importBookmarks(tx, sub, id);
+export async function importBookmarks(tx: Tx, node: BookmarkFolder): Promise<Id> {
+  const flat: { title: string; links: NewTab[] }[] = [];
+  const walk = ({ title, links, folders }: BookmarkFolder, prefix: string[]) => {
+    const names = [...prefix, title];
+    flat.push({ title: names.filter(Boolean).join(' / '), links });
+    for (const sub of folders) walk(sub, names);
+  };
+  walk(node, []);
+  let id: Id = '';
+  for (const folder of flat.reverse()) {
+    id = await createFolder(tx, null, folder.title);
+    await importGroups(tx, [folder.links], id);
+  }
   return id;
 }
 
