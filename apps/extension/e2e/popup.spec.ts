@@ -32,6 +32,33 @@ test('the send popup stores the ticked tabs into a named group and closes them',
   await expect.poll(() => context.pages().map((p) => p.url()).filter((u) => u.startsWith(SITE))).toEqual([`${SITE}/p2`]);
 });
 
+test('the popup stays within 600px and scrolls its tab list, so the send button stays in view', async ({
+  context,
+  worker,
+  extensionId,
+}) => {
+  await openPages(context, [...Array.from({ length: 29 }, (_, i) => `p${i}`), 'long-'.repeat(30)]);
+  const windowId = await worker.evaluate(async () => (await chrome.windows.getLastFocused()).id);
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 400, height: 600 });
+  await popup.goto(`chrome-extension://${extensionId}/send.html?window=${windowId}`);
+  await expect(popup.getByRole('checkbox', { name: 'Page p0', exact: true })).toBeVisible();
+
+  const send = popup.getByRole('button', { name: 'Send 30 tabs' });
+  const list = popup.getByRole('list', { name: 'Tabs to send' });
+  const fits = async () => {
+    await expect(send).toBeInViewport({ ratio: 1 });
+    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
+    expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  };
+  await fits();
+  await popup.keyboard.press('/');
+  await expect(popup.getByRole('searchbox', { name: 'Find a group' })).toBeFocused();
+  await popup.getByText('Filters', { exact: true }).click();
+  await fits();
+});
+
 test('the toolbar icon opens the send popup only with the popup toolbar action', async ({ worker, extensionId }) => {
   const popup = () => worker.evaluate(() => chrome.action.getPopup({}));
   await expect.poll(popup).toBe('');

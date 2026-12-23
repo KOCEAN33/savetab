@@ -1,1 +1,221 @@
 /* Import and export, trash, the send popup, and the placeholder page. */
+
+/* Import and export, and trash: the screens beside the tree */
+.io h2,
+.trash h2 {
+  margin-bottom: var(--space-xs);
+}
+
+.io h2 {
+  margin-top: var(--space-xxl);
+}
+
+.io h2:first-child {
+  margin-top: 0;
+}
+
+.io .io-text {
+  display: block;
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  background: none;
+  resize: vertical;
+}
+
+.io-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.io-status:empty {
+  margin: 0;
+}
+
+.bookmarks {
+  padding: var(--space-sm) var(--space-lg) var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+}
+
+.bookmark-tree {
+  margin: 0;
+  padding-left: var(--space-lg);
+  list-style: none;
+}
+
+.bookmark-tree label {
+  min-height: 32px;
+}
+
+.bookmarks > .bookmark-tree {
+  margin-bottom: var(--space-md);
+  padding-left: 0;
+}
+
+.trash-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  min-height: 44px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.trash-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-sm);
+  min-width: 0;
+}
+
+.trash-name {
+  display: flex;
+  gap: var(--space-xs);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.trash-name.auto {
+  color: var(--color-weak);
+}
+
+.trash-first {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-more {
+  flex: none;
+}
+
+/* The send popup. Chrome sizes it to its content, up to 600px high: the tab list takes what is left and scrolls. */
+body.popup {
+  width: 400px;
+}
+
+body.popup main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  box-sizing: border-box;
+  max-height: 600px;
+  padding: var(--space-md);
+}
+
+.popup-filters summary {
+  cursor: pointer;
+}
+
+.popup-filters summary .meta {
+  margin-left: var(--space-sm);
+}
+
+.popup-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs) var(--space-lg);
+  max-height: 96px;
+  margin-top: var(--space-sm);
+  overflow: auto;
+}
+
+.popup-tabs {
+  flex: 0 1 auto;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--space-sm);
+  overflow: auto;
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+  list-style: none;
+}
+
+.popup-tabs li > label {
+  display: flex;
+  min-height: 32px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-link);
+}
+
+.popup-tabs li > label:hover {
+  background: var(--color-hover);
+}
+
+.popup-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-favicon-plate);
+}
+
+.popup-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popup-destination {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.popup-destination legend {
+  padding: 0;
+}
+
+.popup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs) var(--space-lg);
+}
+
+.popup-send {
+  flex: 1;
+}
+
+.popup-status:empty {
+  display: none;
+}
+
+/* The placeholder page, for an address the browser will not open */
+.placeholder {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-xxl) var(--space-lg);
+}
+
+.placeholder-card {
+  padding: var(--space-xl);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+}
+
+.placeholder-card p {
+  margin-top: 0;
+}
+
+.placeholder-line {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.placeholder-line input {
+  flex: 1;
+  min-width: 0;
+}

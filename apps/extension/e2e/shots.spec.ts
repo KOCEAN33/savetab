@@ -20,7 +20,7 @@ for (const [name, w, h] of [
   test(`shots ${name}`, async ({ context, extensionId }) => {
     const p = await context.newPage();
     await p.setViewportSize({ width: w, height: h });
-    await p.goto(`chrome-extension://${extensionId}/import-export.html`);
+    await p.goto(`chrome-extension://${extensionId}/onetab.html#io`);
     await p.getByRole('textbox', { name: 'Links to import' }).fill(DATA);
     await p.getByRole('button', { name: 'Import', exact: true }).click();
     await p.screenshot({ path: `/tmp/savetab-shots/import-export-${name}.png`, fullPage: true });

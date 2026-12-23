@@ -4,7 +4,7 @@ import { drag, expect, SITE, test } from './fixtures';
 /** Import `text` through the import page, then open the list page in the same tab. */
 async function importText(context: BrowserContext, extensionId: string, text: string): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
   await page.getByRole('textbox', { name: 'Links to import' }).fill(text);
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await expect(page.getByRole('status').first()).toContainText('Imported');

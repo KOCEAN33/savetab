@@ -442,7 +442,7 @@
   padding: var(--space-lg) var(--space-sm);
 }
 
-/* Options, import, and popup pages */
+/* Options page */
 .choice {
   display: flex;
   flex-direction: column;
@@ -465,23 +465,6 @@
   font-size: var(--text-body);
   font-weight: var(--font-weight-bold);
   line-height: var(--line-height-body);
-}
-
-.text-block {
-  width: 100%;
-  min-height: 240px;
-  font-family: ui-monospace, monospace;
-}
-
-.bookmark-tree {
-  margin: 0;
-  padding-left: var(--space-lg);
-  list-style: none;
-}
-
-.placeholder-url {
-  flex: 1;
-  font-family: ui-monospace, monospace;
 }
 
 .row {
@@ -597,10 +580,6 @@
   .delete-all,
   .group-head .meta {
     display: none;
-  }
-
-  main {
-    padding: var(--space-lg) var(--space-md);
   }
 
   /* The left margin still holds the ticks. */

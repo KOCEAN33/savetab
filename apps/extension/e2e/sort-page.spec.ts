@@ -13,7 +13,7 @@ test('collapse hides a group’s tabs and expand brings them back', async ({ con
 
 test('pages a long folder, and sorts groups A-Z', async ({ context, extensionId }) => {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
   const text = Array.from({ length: 52 }, (_, i) => `https://g${i}.example/ | G${String(i).padStart(2, '0')}`).join(
     '\n\n',
   );
