@@ -44,7 +44,8 @@ export async function withFirefox(use: (ff: Firefox) => Promise<void>): Promise<
     const siteWindow = await driver.getWindowHandle();
     await driver.switchTo().newWindow('window');
     const controlWindow = await driver.getWindowHandle();
-    await driver.get(`${EXT}/options.html`);
+    // Not a page of the list: savetab would show that one instead of opening the list.
+    await driver.get(`${EXT}/placeholder.html`);
     // Firefox's own UI language would pick the page language under "Automatic".
     await driver.executeScript(`return browser.storage.local.set({ deviceSettings: { language: 'en' } })`);
     await driver.switchTo().window(siteWindow);

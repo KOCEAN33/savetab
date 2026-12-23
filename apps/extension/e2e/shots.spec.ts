@@ -1,56 +1,83 @@
-import { test } from './fixtures';
-const DATA = `https://news.ycombinator.com/item?id=41234567 | Show HN: A tiny Postgres-backed sync server
-https://developer.chrome.com/docs/extensions/reference/api/tabs | chrome.tabs | API | Chrome for Developers
-https://wxt.dev/guide/essentials/entrypoints.html | Entrypoints | WXT
-https://namu.wiki/w/firefox | 파이어폭스 - 나무위키
+import { drag, expect, linkRow, listWith, newFolder, test, treeRow } from './fixtures';
 
-https://www.youtube.com/watch?v=abc | 2026 홈랩 쿠버네티스 구성기 - YouTube
-https://github.com/rocicorp/fractional-indexing | GitHub - rocicorp/fractional-indexing: Fractional indexing
-https://svelte.dev/docs/svelte/$derived | $derived • Svelte Docs
-https://blog.example.kr/posts/postgres-logical-replication | Postgres 논리 복제로 다중 기기 동기화 만들기
-https://www.rfc-editor.org/rfc/rfc9562 | RFC 9562: Universally Unique IDentifiers (UUIDs)
+/** Pictures of the list to look at, in /tmp/savetab-shots. The widths and themes are the ones DESIGN.md covers. */
+const LINKS = [
+  [
+    ['https://news.ycombinator.com/item?id=41234567', 'Show HN: A tiny Postgres-backed sync server'],
+    ['https://developer.chrome.com/docs/extensions/reference/api/tabs', 'chrome.tabs | API | Chrome for Developers'],
+    ['https://wxt.dev/guide/essentials/entrypoints.html', 'Entrypoints | WXT'],
+    ['https://namu.wiki/w/firefox', '파이어폭스 - 나무위키'],
+  ],
+  [
+    ['https://www.youtube.com/watch?v=abc', '2026 홈랩 쿠버네티스 구성기 - YouTube'],
+    ['https://blog.example.kr/posts/postgres', '저소음 적축과 갈축 비교, 사무실에서 한 달씩 써 본 뒤 남긴 아주 긴 제목의 후기와 사진 모음'],
+    ['https://www.rfc-editor.org/rfc/rfc9562', 'RFC 9562: Universally Unique IDentifiers (UUIDs)'],
+  ],
+  [
+    ['https://map.naver.com/', '네이버 지도'],
+    ['https://www.coupang.com/vp/products/1', '쿠팡! | 로지텍 MX Keys'],
+  ],
+] as const;
 
-https://map.naver.com/ | 네이버 지도
-https://www.coupang.com/vp/products/1 | 쿠팡! | 로지텍 MX Keys
-`;
-for (const [name, w, h] of [
-  ['desktop', 1440, 900],
-  ['mobile', 390, 844],
-] as const) {
-  test(`shots ${name}`, async ({ context, extensionId }) => {
-    const p = await context.newPage();
-    await p.setViewportSize({ width: w, height: h });
-    await p.goto(`chrome-extension://${extensionId}/import-export.html`);
-    await p.getByRole('textbox', { name: 'Links to import' }).fill(DATA);
-    await p.getByRole('button', { name: 'Import', exact: true }).click();
-    await p.screenshot({ path: `/tmp/savetab-shots/import-export-${name}.png`, fullPage: true });
-    await p.goto(`chrome-extension://${extensionId}/onetab.html`);
-    const first = p.locator('.group').first();
-    await first.getByRole('button', { name: 'More…' }).click();
-    await p.getByRole('menuitem', { name: 'Lock this tab group' }).click();
-    await first.getByRole('button', { name: 'More…' }).click();
-    await p.getByRole('menuitem', { name: 'Star this tab group' }).click();
-    await p.locator('.group').nth(1).getByRole('button', { name: '5 tabs', exact: true }).click();
-    await p.locator('.group-title-input').fill('Sync server research');
-    await p.keyboard.press('Enter');
-    await p.waitForTimeout(300);
-    await p.screenshot({ path: `/tmp/savetab-shots/onetab-${name}.png`, fullPage: true });
-    await p.locator('.tab').filter({ hasText: 'chrome.tabs' }).hover();
-    await p.getByRole('checkbox', { name: 'Select chrome.tabs | API | Chrome for Developers' }).check();
-    await p.getByRole('checkbox', { name: 'Select Entrypoints | WXT' }).check();
-    await p.locator('.group').nth(1).locator('.group-head').hover();
-    await p.screenshot({ path: `/tmp/savetab-shots/onetab-selected-${name}.png` });
-    await p.getByRole('button', { name: 'Clear', exact: true }).click();
-    await p.locator('.group').nth(2).getByRole('button', { name: 'More…' }).click();
-    await p.screenshot({ path: `/tmp/savetab-shots/onetab-menu-${name}.png`, fullPage: true });
-    await p.keyboard.press('Escape');
-    await p.getByRole('button', { name: 'Theme: Automatic' }).click();
-    await p.getByRole('button', { name: 'Theme: Light' }).click();
-    await p.screenshot({ path: `/tmp/savetab-shots/onetab-dark-${name}.png`, fullPage: true });
-    await p.goto(`chrome-extension://${extensionId}/send.html`);
-    await p.getByRole('button', { name: /^Send/ }).waitFor();
-    await p.screenshot({ path: `/tmp/savetab-shots/send-${name}.png`, fullPage: true });
-    await p.goto(`chrome-extension://${extensionId}/options.html`);
-    await p.screenshot({ path: `/tmp/savetab-shots/options-${name}.png`, fullPage: true });
-  });
-}
+for (const lang of ['en', 'ko'] as const)
+  for (const theme of ['light', 'dark'] as const)
+    for (const [width, height] of [
+      [1280, 800],
+      [390, 844],
+    ] as const) {
+      test(`shots ${lang} ${theme} ${width}`, async ({ context, worker, extensionId }) => {
+        const shot = (name: string) => list.screenshot({ path: `/tmp/savetab-shots/list-${name}-${lang}-${theme}-${width}.png` });
+        const setDevice = (language: string) =>
+          worker.evaluate((s) => chrome.storage.local.set({ deviceSettings: s }), { language, theme });
+        await setDevice('en');
+        const list = await listWith(context, extensionId, []);
+        for (const [i, links] of LINKS.toReversed().entries()) {
+          await list.locator('.list-page').evaluate((el, links) => {
+            const data = new DataTransfer();
+            data.setData('text/html', links.map(([url, title]) => `<a href="${url}">${title}</a>`).join(' '));
+            el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+          }, links);
+          await expect(list.locator('main .group')).toHaveCount(i + 1);
+        }
+        await newFolder(list, 'Homelab');
+        await treeRow(list, 'Unsorted').locator('.tree-name').click();
+        await drag(list, list.locator('.group-head').nth(1), treeRow(list, 'Homelab'));
+        // The page reloads itself when the language changes.
+        await setDevice(lang);
+        await expect(list.locator('html')).toHaveAttribute('lang', lang);
+        await expect(list.locator('main .group')).toHaveCount(2);
+        await list.setViewportSize({ width, height });
+        await list.mouse.move(0, 0);
+        // A picture taken in the frame of the resize repeats the page.
+        await list.waitForTimeout(300);
+        await shot('root');
+        const row = linkRow(list, 'chrome.tabs');
+        await row.hover();
+        await shot('hover');
+        await row.locator('.row-icon').click();
+        await linkRow(list, '쿠팡').locator('.row-icon').click();
+        await shot('selected');
+        await list.keyboard.press('Escape');
+
+        const a = (await row.boundingBox())!;
+        await list.mouse.move(a.x + 60, a.y + 20);
+        await list.mouse.down();
+        const b = (await linkRow(list, '파이어폭스').boundingBox())!;
+        await list.mouse.move(b.x + 80, b.y + 30, { steps: 3 });
+        await shot('drag-row');
+        const end = (await list.locator('.list-end').boundingBox())!;
+        await list.mouse.move(end.x + 80, Math.min(end.y + 60, height - 70), { steps: 3 });
+        await shot('drag-end');
+        await list.mouse.up();
+        await list.locator('.float-bar').waitFor();
+        await shot('dropped');
+
+        await list.evaluate(() => scrollTo(0, 0));
+        await list.locator('.group-head .icon-button').last().click();
+        await shot('menu');
+        await list.keyboard.press('Escape');
+        await treeRow(list, 'Homelab').locator('.tree-name').click();
+        await list.mouse.move(0, 0);
+        await shot('folder');
+      });
+    }

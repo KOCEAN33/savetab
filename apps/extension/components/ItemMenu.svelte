@@ -1,11 +1,11 @@
 <script lang="ts">
   import {
-    createWithin,
+    makeGroup,
     mergeInnerGroups,
-    mergeIntoParent,
-    trashItems,
+    TOP,
     updateItem,
     type Group,
+    type Id,
     type Item,
     type ItemPatch,
     type ListView,
@@ -15,38 +15,29 @@
   import { browser } from 'wxt/browser';
   import { copyLinks } from '@/lib/clipboard';
   import { clickIntent, restoreGroup, restoreSelected } from '@/lib/restore';
+  import { isHeld } from '@/lib/drop-target';
   import { saveHtml } from '@/lib/save-html';
   import { activeShare, shareItem, shareLink, stopSharing } from '@/lib/share';
-  import { act, choose, dedupe, editing, menu, selection, targets } from '@/lib/ui.svelte';
+  import { act, change, chooser, dedupe, editing, menu, placeAt, selection, targets, trash } from '@/lib/ui.svelte';
   import { t } from '@/lib/i18n';
-
-  /** Gap in px kept between the menu and the viewport edge. */
-  const EDGE = 8;
+  import Menu from './Menu.svelte';
 
   /** `server` is the sync server's URL on a device with an account. Sharing needs one. */
-  let { item, view, server }: { item: Item; view: ListView; server?: string } = $props();
+  let {
+    item,
+    view,
+    anchor,
+    server,
+    onopen,
+  }: { item: Item; view: ListView; anchor: HTMLElement; server?: string; onopen: (id: Id) => void } = $props();
 
   // The page keys this component by item, and a mutation may run after the menu closed and unmounted.
   // svelte-ignore state_referenced_locally
   const id = item.id;
 
-  let el = $state<HTMLElement>();
-  let pos = $state({ left: 0, top: 0 });
-
-  /** Hang below the button, right edges aligned, and stay inside the viewport. */
-  $effect(() => {
-    if (!el || !menu.anchor) return;
-    const r = menu.anchor.getBoundingClientRect();
-    pos = {
-      left: Math.max(EDGE, Math.min(r.right - el.offsetWidth, innerWidth - el.offsetWidth - EDGE)),
-      top: Math.max(EDGE, Math.min(r.bottom + EDGE / 2, innerHeight - el.offsetHeight - EDGE)),
-    };
-  });
-
   /** The items the entries apply to. Entries that only make sense on one item hide when there are more. */
   const items = $derived(targets(view, id));
   const many = $derived(items.length > 1);
-  const locked = $derived(item.kind === 'group' && item.locked);
   const shared = $derived(activeShare(item));
 
   /** The upload and the delete can fail on the network, which `act` does not cover. */
@@ -66,14 +57,16 @@
 
   /**
    * `fn` gets the items and runs first: closing unmounts this component, and `item` is gone after
-   * that. An entry applied to the ticked items spends the ticks, unless `fn` refuses them with false.
+   * that. An entry applied to the picked items spends the selection.
    */
   function close(fn: (all: Item[]) => unknown) {
     const all = items;
-    const spent = fn(all) !== false;
+    void fn(all);
     menu.id = null;
-    if (spent && all.length > 1) selection.clear();
+    if (all.length > 1) selection.clear();
   }
+
+  const choose = (mode: 'move' | 'copy') => close((all) => Object.assign(chooser, { ids: all.map((i) => i.id), mode }));
 
   const groupsIn = (all: Item[]) => all.filter((i): i is Group => i.kind === 'group');
 
@@ -91,20 +84,22 @@
     });
   }
 
-  function create(kind: 'folder' | 'group') {
+  function createGroup() {
     close(async () => {
-      const created = await act((tx) => createWithin(tx, kind, id));
-      if (created) editing.title = created;
+      const made = await act((tx) => makeGroup(tx, id));
+      if (!made) return;
+      onopen(made);
+      editing.title = made;
     });
   }
 
-  /** Merge each folder of `all` with `merge`. */
-  function mergeEach(merge: typeof mergeIntoParent) {
-    close((all) =>
-      act(async (tx) => {
-        for (const i of all) if (i.kind === 'folder') await merge(tx, i.id);
-      }),
-    );
+  function mergeGroups() {
+    close(() => change((tx) => mergeInnerGroups(tx, id), () => ({ text: t('mergedGroups') })));
+  }
+
+  /** Folders have one level, so a copy of one has nowhere else to go than beside it. */
+  function copyFolder() {
+    close(() => placeAt(view, [id], { parentId: null, before: TOP }, true));
   }
 
   /** A restore choice sticks to the group: Restore all and a title click use it until "Use default restore". */
@@ -135,20 +130,17 @@
   ] as const satisfies [TabGroupColor, string][];
 </script>
 
-<svelte:window
-  onclick={(e) => {
-    const target = e.target as Node;
-    if (!el?.contains(target) && !menu.anchor?.contains(target)) menu.id = null;
-  }}
-  onkeydown={(e) => {
-    if (e.key === 'Escape') menu.id = null;
-  }}
-  onscrollcapture={(e) => {
-    if (!el?.contains(e.target as Node)) menu.id = null;
-  }}
-/>
+{#snippet star()}
+  <button role="menuitem" onclick={() => set({ star: !item.star }, ['tab', 'group'])}>
+    {item.star ? t('menuRemoveStar') : many ? t('star') : item.kind === 'group' ? t('menuStarGroup') : t('menuStarTab')}
+  </button>
+{/snippet}
 
-<div class="menu item-menu" role="menu" bind:this={el} style:left="{pos.left}px" style:top="{pos.top}px">
+{#snippet pin(pinned: boolean)}
+  <button role="menuitem" onclick={() => set({ pinnedTop: !pinned }, ['group', 'folder'])}>{pinned ? t('menuUnpin') : t('menuPinTop')}</button>
+{/snippet}
+
+<Menu {anchor} onclose={() => (menu.id = null)}>
   {#if many}
     <p class="menu-field meta">{t('selectedCount', { n: items.length })}</p>
   {:else}
@@ -157,10 +149,20 @@
       {view.notes(item) ? t('menuEditNote') : t('menuAddNote')}
     </button>
   {/if}
-  {#if item.kind === 'group'}
+  {#if item.kind === 'folder'}
+    {@render pin(item.pinnedTop)}
+    <hr />
+    <button role="menuitem" onclick={createGroup}>{t('menuCreateGroupWithin')}</button>
+    <button role="menuitem" onclick={mergeGroups}>{t('menuMergeInnerGroups')}</button>
+    <hr />
+    <button role="menuitem" onclick={copyFolder}>{t('menuCopyFolder')}</button>
+  {:else if item.kind === 'group'}
+    {@const openAs = item.openAs}
+    {@render star()}
     <button role="menuitem" onclick={() => set({ locked: !item.locked }, ['group'])}>
       {item.locked ? t('menuUnlockGroup') : t('menuLockGroup')}
     </button>
+    {@render pin(item.pinnedTop)}
     <hr />
     <button role="menuitem" onclick={(e) => restoreIn(e, 'current')}>{t('menuRestoreCurrent')}</button>
     <button role="menuitem" onclick={(e) => restoreIn(e, 'new')}>{t('menuRestoreNew')}</button>
@@ -169,7 +171,6 @@
       <button role="menuitem" onclick={() => set({ restoreTarget: 'default' }, ['group'])}>{t('menuUseDefaultRestore')}</button>
     {/if}
     {#if hasTabGroups}
-      {@const openAs = item.openAs}
       <button
         role="menuitemcheckbox"
         aria-checked={openAs.mode === 'tabGroup'}
@@ -200,8 +201,9 @@
       {/if}
     {/if}
     <hr />
-  {/if}
-  {#if item.kind === 'tab'}
+  {:else}
+    {@render star()}
+    <hr />
     <button
       role="menuitem"
       onclick={(e) => {
@@ -215,41 +217,17 @@
     <button role="menuitemcheckbox" aria-checked={item.pinOnOpen} onclick={() => set({ pinOnOpen: !item.pinOnOpen }, ['tab'])}>
       {t('menuPinOnOpen')}
     </button>
+    <hr />
   {/if}
   {#if item.kind !== 'folder'}
-    <button role="menuitem" onclick={() => set({ star: !item.star }, ['tab', 'group'])}>
-      {item.star ? t('menuRemoveStar') : many ? t('star') : item.kind === 'group' ? t('menuStarGroup') : t('menuStarTab')}
-    </button>
+    {#if !isHeld(view, item)}<button role="menuitem" onclick={() => choose('move')}>{t('menuMove')}</button>{/if}
+    <button role="menuitem" onclick={() => choose('copy')}>{t('menuCopy')}</button>
   {/if}
   {#if item.kind !== 'tab'}
-    <button role="menuitem" onclick={() => set({ pinnedTop: !item.pinnedTop }, ['group', 'folder'])}>
-      {item.pinnedTop ? t('menuUnpin') : t('menuPinTop')}
-    </button>
-    {#if item.kind === 'folder'}
-      {#if !many}
-        <hr />
-        <button role="menuitem" onclick={() => create('group')}>{t('menuCreateGroupWithin')}</button>
-        <button role="menuitem" onclick={() => create('folder')}>{t('menuCreateFolderWithin')}</button>
-      {/if}
-      <hr />
-      <button role="menuitem" onclick={() => mergeEach(mergeIntoParent)}>
-        {t('menuMergeIntoParent')}
-      </button>
-      <button role="menuitem" onclick={() => mergeEach(mergeInnerGroups)}>
-        {t('menuMergeInnerGroups')}
-      </button>
-    {/if}
-    <hr />
-    <button role="menuitem" onclick={() => close((all) => dedupe(all.filter((i) => i.kind !== 'tab').map((i) => i.id)))}>{t('menuDedupeWithin')}</button>
+    <button role="menuitem" onclick={() => close((all) => dedupe(all.map((i) => i.id)))}>{t('menuDedupeWithin')}</button>
   {/if}
-  <hr />
-  {#if !locked}
-    <button role="menuitem" onclick={() => close((all) => choose(all, 'move'))}>
-      {t('menuMove')}
-    </button>
-  {/if}
-  <button role="menuitem" onclick={() => close((all) => choose(all, 'copy'))}>
-    {t('menuCopy')}
+  <button role="menuitem" onclick={() => close((all) => copyLinks(view, all))}>
+    {item.kind === 'tab' && !many ? t('menuCopyLink') : t('menuCopyLinks')}
   </button>
   {#if item.kind !== 'tab' && !many}
     <button role="menuitem" onclick={() => close(() => saveHtml(view, item))}>{t('menuSaveHtml')}</button>
@@ -262,10 +240,7 @@
       <button role="menuitem" onclick={share}>{t('menuShare')}</button>
     {/if}
   {/if}
-  <button role="menuitem" onclick={() => close((all) => copyLinks(view, all))}>
-    {item.kind === 'tab' && !many ? t('menuCopyLink') : t('menuCopyLinks')}
-  </button>
-  {#if !locked}
-    <button role="menuitem" onclick={() => close((all) => act((tx) => trashItems(tx, all.map((i) => i.id))))}>{t('moveToTrash')}</button>
+  {#if !isHeld(view, item)}
+    <button role="menuitem" onclick={() => close((all) => trash(all))}>{t('moveToTrash')}</button>
   {/if}
-</div>
+</Menu>

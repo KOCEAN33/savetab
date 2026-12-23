@@ -1,4 +1,4 @@
-import { expect, onetabPage, openPages, sendWindow, test } from './fixtures';
+import { expect, listWith, onetabPage, openPages, sendWindow, test, treeRow } from './fixtures';
 
 test('collapse hides a group’s tabs and expand brings them back', async ({ context, worker, extensionId }) => {
   await openPages(context, ['k1', 'k2']);
@@ -12,16 +12,17 @@ test('collapse hides a group’s tabs and expand brings them back', async ({ con
 });
 
 test('pages a long folder, and sorts groups A-Z', async ({ context, extensionId }) => {
-  const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
-  const text = Array.from({ length: 52 }, (_, i) => `https://g${i}.example/ | G${String(i).padStart(2, '0')}`).join(
-    '\n\n',
-  );
-  await page.getByRole('textbox', { name: 'Links to import' }).fill(text);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Imported 52 tabs in 52 groups.');
+  test.slow();
+  const names = Array.from({ length: 52 }, (_, i) => [`G${String(i).padStart(2, '0')}`]);
+  const page = await listWith(context, extensionId, names.slice(50));
+  await page.locator('.list-page').evaluate((el, names) => {
+    for (const [name] of names.toReversed()) {
+      const data = new DataTransfer();
+      data.setData('text/html', `<a href="https://${name}.example/">${name}</a>`);
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    }
+  }, names.slice(0, 50));
 
-  await page.goto(`chrome-extension://${extensionId}/onetab.html`);
   const main = page.getByRole('main');
   await expect(main.locator('.group')).toHaveCount(50);
   await expect(main.locator('.tab-link').first()).toHaveText('G00');
@@ -30,7 +31,7 @@ test('pages a long folder, and sorts groups A-Z', async ({ context, extensionId 
   await main.getByRole('button', { name: 'Previous 50' }).click();
   await expect(main.locator('.group')).toHaveCount(50);
 
-  // Imported groups are unnamed, so name two and sort by name.
+  // Dropped groups are unnamed, so name two and sort by name.
   for (const [i, name] of [
     [0, 'zebra'],
     [1, 'Apple'],
@@ -40,9 +41,14 @@ test('pages a long folder, and sorts groups A-Z', async ({ context, extensionId 
     await page.getByRole('textbox', { name: 'Group name' }).fill(name);
     await page.keyboard.press('Enter');
   }
-  await main.getByRole('combobox', { name: 'Sort groups' }).selectOption('A-Z');
-  await expect(main.locator('.group-label').first()).toHaveText('1 tab');
-  await main.getByRole('combobox', { name: 'Sort groups' }).selectOption('Z-A');
+  const sort = async (order: string) => {
+    await treeRow(page, 'Unsorted').hover();
+    await page.getByRole('button', { name: 'More actions for Unsorted' }).click();
+    await page.getByRole('menuitem', { name: order, exact: true }).click();
+  };
+  await sort('A-Z');
+  await expect(main.locator('.group-label').first()).toHaveText(/^Saved today/);
+  await sort('Z-A');
   await expect(main.locator('.group-label').first()).toHaveText('zebra');
   await expect(main.locator('.group-label').nth(1)).toHaveText('Apple');
 });

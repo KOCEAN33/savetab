@@ -1,1 +1,661 @@
 /* The tree, the group panels, their rows, and what a drag draws. */
+
+/* The tree */
+.tree-row {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 32px;
+  border-radius: var(--radius-md);
+  user-select: none;
+}
+
+.tree-row:hover,
+.tree-row:has(> [aria-current]) {
+  background: var(--color-held);
+}
+
+.tree-name {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0 var(--space-sm);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tree-name:focus-visible {
+  outline-offset: -2px;
+}
+
+.tree-name[data-nav='unsorted'],
+.tree-folder .tree-name {
+  font-weight: var(--font-weight-bold);
+}
+
+.tree-row > .meta {
+  flex: none;
+  padding-right: var(--space-sm);
+}
+
+.tree-folder .fold {
+  width: 24px;
+}
+
+.tree-folder .tree-name {
+  padding-left: 0;
+}
+
+.tree-inner .tree-name {
+  padding-left: calc(24px + var(--space-lg));
+}
+
+.weak {
+  color: var(--color-weak);
+}
+
+/* The button takes the place of the count, as a link's actions take the place of its address. */
+.tree-more {
+  position: absolute;
+  right: 2px;
+  opacity: 0;
+}
+
+.tree-row:hover .tree-more,
+.tree-row:focus-within .tree-more,
+.tree-more[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.tree-row:hover > .meta:has(+ .tree-more),
+.tree-row:focus-within > .meta:has(+ .tree-more),
+.tree-row > .meta:has(+ .tree-more[aria-expanded='true']) {
+  visibility: hidden;
+}
+
+.tree hr {
+  width: auto;
+  margin: var(--space-md) var(--space-sm);
+}
+
+/* A long first title gives way before the count of the links after it. */
+.tree-name:has(> .tree-more-links) {
+  display: flex;
+  align-items: center;
+}
+
+.tree-name > .tree-first {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-more-links {
+  flex: none;
+  white-space: pre;
+}
+
+.icon-button.fold {
+  color: var(--color-weak);
+}
+
+.icon-button.fold:hover {
+  color: var(--color-ink);
+}
+
+.folded .icon {
+  transform: rotate(-90deg);
+}
+
+/* The open folder */
+.folder-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 36px;
+  margin-bottom: var(--space-md);
+}
+
+.folder-head h1 {
+  min-width: 0;
+}
+
+.folder-title {
+  max-width: 100%;
+  padding: 0 var(--space-xs) 0 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.folder-head > .meta {
+  flex: 1;
+}
+
+.folder-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0 0 var(--space-sm);
+}
+
+/* A group's panel */
+.group {
+  position: relative;
+  margin-bottom: var(--space-lg);
+  padding: var(--space-sm);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+}
+
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 36px;
+  margin-bottom: var(--space-xs);
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
+}
+
+.group-head[aria-selected='true'] {
+  background: var(--color-held);
+}
+
+.group-label {
+  min-width: 0;
+  padding: 2px var(--space-xs); /* stylelint-disable-line declaration-property-value-allowed-list -- keeps the label at the 28px of the buttons beside it */
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: var(--text-group);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-group);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.group-label:hover,
+.folder-title:hover {
+  background: var(--color-hover);
+}
+
+.group-label.weak {
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-regular);
+}
+
+.group-head > .meta {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-title-input {
+  flex: 0 1 320px;
+  min-width: 0;
+}
+
+.notes {
+  margin: 0 0 var(--space-sm);
+  padding: 0 var(--space-sm);
+  white-space: pre-wrap;
+}
+
+.notes-input {
+  flex-basis: 100%;
+  width: 100%;
+  min-height: 60px;
+  margin: var(--space-xs) 0;
+}
+
+/* Links */
+.tabs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0 var(--space-md);
+  min-height: 40px;
+  padding: 0 var(--space-md) 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-link);
+}
+
+.tab[data-drag] {
+  cursor: grab;
+  user-select: none;
+}
+
+.tab:hover {
+  background: var(--color-hover);
+}
+
+/* The note's editor takes a line of its own under the title. */
+.tab:has(> .notes-input) {
+  flex-wrap: wrap;
+}
+
+.tab:has(> .notes-input) .tab-link {
+  flex: 1 1 0;
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[data-selected] {
+  background: var(--color-held);
+}
+
+.row-icon {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-control);
+}
+
+/* The hit area around the icon */
+.row-icon::after {
+  position: absolute;
+  inset: -12px -6px;
+  content: '';
+}
+
+.row-icon img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px; /* stylelint-disable-line declaration-property-value-allowed-list -- a 16px icon with a 4px corner reads as round */
+  background: var(--color-favicon-plate);
+  box-shadow: 0 0 0 2px var(--color-favicon-plate); /* stylelint-disable-line declaration-property-value-allowed-list -- the plate of DESIGN.md Colors, not depth */
+}
+
+.row-icon input {
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  opacity: 0;
+}
+
+.row-icon:hover input,
+.row-icon input:focus-visible,
+.row-icon input:checked {
+  opacity: 1;
+}
+
+.row-icon:hover img,
+.row-icon:has(input:is(:checked, :focus-visible)) img {
+  visibility: hidden;
+}
+
+.tab-link {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-link:hover {
+  text-decoration: underline;
+}
+
+.tab-title-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.star {
+  flex: none;
+}
+
+.tab-notes {
+  flex: 0 1 auto;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-end {
+  position: relative;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 56px;
+  max-width: 50%;
+  margin-left: auto;
+  background: inherit;
+}
+
+.tab-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-actions {
+  position: absolute;
+  top: 50%;
+  right: -4px;
+  display: flex;
+  background: inherit;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.tab:hover .tab-actions,
+.tab:focus-within .tab-actions,
+.tab:focus .tab-actions,
+.tab-actions:has([aria-expanded='true']) {
+  opacity: 1;
+}
+
+.tab:hover .tab-url,
+.tab:focus-within .tab-url,
+.tab:focus .tab-url {
+  visibility: hidden;
+}
+
+/* A link that just landed holds the tone of the selection, then fades to rest. */
+@keyframes landed {
+  from {
+    background: var(--color-held);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landed {
+    animation: landed var(--landed-duration) ease-out 400ms backwards;
+  }
+}
+
+.empty {
+  max-width: 480px;
+}
+
+.drop-hint {
+  margin: 0;
+  padding: var(--space-lg);
+  border: 1px dashed var(--color-control);
+  border-radius: var(--radius-sm);
+  color: var(--color-weak);
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm);
+}
+
+/* What a drag draws. Rows never move, so all of it lies over them. */
+.dragging,
+.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+[data-dragged],
+.group:has(> [data-dragged]) {
+  opacity: 0.5;
+}
+
+.group > [data-dragged] {
+  opacity: 1;
+}
+
+[data-drop='into'] {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+}
+
+[data-drop='before']::before,
+[data-drop='after']::before {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  height: 3px;
+  background: var(--color-ink);
+  content: '';
+}
+
+[data-drop='before']::before {
+  top: -2px;
+}
+
+[data-drop='after']::before {
+  bottom: -2px;
+}
+
+/* Between two panels the line sits in the middle of the gap. */
+.group[data-drop='before']::before {
+  top: -10px;
+}
+
+.group[data-drop='after']::before {
+  bottom: -10px;
+}
+
+.list-end {
+  min-height: 120px;
+  padding: var(--space-lg);
+  border: 1px dashed transparent;
+  border-radius: var(--radius-lg);
+  color: transparent;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+.dragging-links .list-end {
+  border-color: var(--color-control);
+  color: var(--color-weak);
+}
+
+.drag-label {
+  position: fixed;
+  z-index: 9;
+  max-width: 300px;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--color-ink);
+  box-shadow: var(--shadow-float);
+  color: var(--color-on-ink);
+  font-size: var(--text-meta);
+  line-height: var(--line-height-meta);
+  pointer-events: none;
+}
+
+.drag-label b {
+  display: block;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The rectangle a drag on empty page space draws to select links. */
+.marquee {
+  position: fixed;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 0 var(--space-xs);
+  overflow: hidden;
+  border: 1px solid var(--color-ink);
+  background: color-mix(in srgb, var(--color-control) 16%, transparent);
+  font-size: var(--text-meta);
+  pointer-events: none;
+}
+
+.marquee-active {
+  user-select: none;
+}
+
+/* What floats: the bar for the selection or the last change, menus, and the dialog */
+.float-bar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  z-index: 7;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-lg);
+  background: var(--color-float);
+  box-shadow: var(--shadow-float);
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+}
+
+.float-bar > span {
+  padding-right: var(--space-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.dragging .float-bar {
+  visibility: hidden;
+}
+
+.menu {
+  position: fixed;
+  z-index: 8;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 208px;
+  max-height: calc(100vh - 16px);
+  padding: var(--space-xs);
+  overflow-y: auto;
+}
+
+.menu button {
+  flex: none;
+  min-height: 28px;
+  padding: var(--space-xs) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu button:hover {
+  background: var(--color-hover);
+}
+
+.menu button:focus-visible {
+  outline-offset: -2px;
+}
+
+.menu hr {
+  margin: var(--space-xs) 0;
+}
+
+.menu-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: var(--space-xs) var(--space-md);
+}
+
+.menu [aria-checked='true']::after {
+  content: ' ✓';
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: 480px;
+  max-width: calc(100vw - 24px);
+  padding: var(--space-lg);
+}
+
+.dialog h2 {
+  margin-bottom: var(--space-md);
+}
+
+.dialog input {
+  width: 100%;
+}
+
+.dialog-list {
+  max-height: 50vh;
+  margin: var(--space-md) 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.dialog-list button {
+  width: 100%;
+  text-align: left;
+}
+
+/* A finger has no hover, so actions stay in view and rows grow to its size. */
+@media (hover: none) {
+  .tab {
+    min-height: 44px;
+  }
+
+  .tab-actions {
+    position: static;
+    opacity: 1;
+    transform: none;
+  }
+
+  .tab .tab-url {
+    display: none;
+  }
+
+  .tree-more {
+    position: static;
+    opacity: 1;
+  }
+}
+
+@media (width <= 640px) {
+  .tab-url,
+  .tab-notes {
+    display: none;
+  }
+
+  /* The actions lie over the end of a long title. */
+  .tab-end {
+    min-width: 0;
+  }
+}

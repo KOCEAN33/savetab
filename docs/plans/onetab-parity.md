@@ -78,7 +78,7 @@ Merge rule for incoming ops (`mergeRemote` in `core`): a field takes the op's va
 - pnpm workspace. `packages/core` (TypeScript, data model, mutations, merge, import and export parsing). `apps/extension` (WXT, Svelte 5, TypeScript).
 - WXT builds MV3 for Chrome and Firefox from one source, and has a Safari build path for `P5`.
 - IndexedDB through Dexie. `liveQuery` pushes changes to every open OneTab page.
-- Drag and drop: svelte-dnd-action.
+- Drag and drop: the project's own pointer-event code, `apps/extension/lib/drag.svelte.ts` for the pointer and `drop-target.ts` for the rules.
 - Tests: Vitest for `core` and extension logic, Playwright with a loaded extension for Chromium end to end, and a GUI run for Firefox (`docs/guides/firefox-check.md`).
 - Lint and format: oxlint, oxfmt.
 - Server (`P4`): Go and Postgres in `apps/server`.

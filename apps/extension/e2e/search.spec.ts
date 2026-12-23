@@ -9,7 +9,7 @@ test('typing a term shows matching tabs and the match count', async ({ context, 
   await expect(list.getByRole('status')).toHaveText('2 matches');
   await expect(list.locator('main .tab-link')).toHaveText(['Page alpha', 'Page alphabet']);
 
-  await list.getByRole('button', { name: 'Filters' }).click();
+  await list.getByRole('button', { name: /^Search options/ }).click();
   await list.getByRole('checkbox', { name: 'Whole words' }).check();
   await expect(list.getByRole('status')).toHaveText('1 match');
   await expect(list.locator('main .tab-link')).toHaveText(['Page alpha']);

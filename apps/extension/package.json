@@ -18,8 +18,7 @@
   },
   "dependencies": {
     "@savetab/core": "workspace:*",
-    "dexie": "4.4.7",
-    "svelte-dnd-action": "0.9.81"
+    "dexie": "4.4.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

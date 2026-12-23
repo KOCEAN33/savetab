@@ -62,6 +62,19 @@ export function tn(key: CountKey, n: number, vars: Record<string, string | numbe
   return t((full in en ? full : `${key}_other`) as Key, { n, ...vars });
 }
 
+/** Day and time in the page language: "today 14:05", "yesterday 09:30", then the date alone, with its year once that has passed. */
+export function dayTime(ms: number, now = Date.now()): string {
+  const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+  const days = Math.round((midnight(now) - midnight(ms)) / 86_400_000);
+  const at = new Date(ms);
+  if (days === 0 || days === 1) {
+    const day = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-days, 'day');
+    return `${day} ${at.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}`;
+  }
+  const year = at.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
+  return at.toLocaleDateString(lang, { year, month: 'short', day: 'numeric' });
+}
+
 /** Month and day in the page language, such as "Nov 12". */
 export function shortDate(ms: number): string {
   return new Date(ms).toLocaleDateString(lang, { month: 'short', day: 'numeric' });

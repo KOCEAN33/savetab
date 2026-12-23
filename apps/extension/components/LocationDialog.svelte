@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { copyItems, moveItems, TOP, type Id, type Item, type ListView } from '@savetab/core';
-  import { touchRecent } from '@/lib/recent';
-  import { act, chooser } from '@/lib/ui.svelte';
-  import { t, tn } from '@/lib/i18n';
+  import { TOP, type Id, type ListView, type Place } from '@savetab/core';
+  import { groupsOf } from '@/lib/drop-target';
+  import { t } from '@/lib/i18n';
+  import { allFolders, folderName, itemName } from '@/lib/names';
+  import { chooser, placeAt } from '@/lib/ui.svelte';
 
   let { view }: { view: ListView } = $props();
 
@@ -12,35 +13,29 @@
   interface Target {
     id: Id | null;
     path: string;
+    place: Place;
   }
 
-  function label(item: Item): string {
-    if (item.kind === 'folder') return item.title || t('untitledFolder');
-    const n = view.tabs(item.id).length;
-    return item.title || tn('tabCount', n);
-  }
-
-  /** Tabs go into groups. Groups and folders go into folders, never into themselves. */
+  /** Links go into a group, or into a new one in a folder. Groups go into folders. */
   const targets = $derived.by(() => {
     if (!chooser.mode) return [];
-    const tabsOnly = chooser.ids.every((id) => view.get(id)?.kind === 'tab');
-    const moving = new Set(chooser.ids);
-    const out: Target[] = tabsOnly ? [] : [{ id: null, path: t('allTabs') }];
-    const walk = (parentId: Id | null, prefix: string) => {
-      for (const item of view.children(parentId)) {
-        if (item.kind === 'tab' || moving.has(item.id)) continue;
-        const path = prefix ? `${prefix} / ${label(item)}` : label(item);
-        if (item.kind === 'folder') {
-          if (!tabsOnly) out.push({ id: item.id, path });
-          walk(item.id, path);
-        } else if (tabsOnly && !item.locked) {
-          out.push({ id: item.id, path });
-        }
-      }
-    };
-    walk(null, '');
+    const links = view.get(chooser.ids[0]!)?.kind === 'tab';
+    const parents = [
+      { id: null, name: t('unsorted') },
+      ...allFolders(view).map((f) => ({ id: f.id, name: folderName(view, f) })),
+    ];
+    const out = parents.flatMap(({ id, name }): Target[] => [
+      {
+        id,
+        path: links ? t('newGroupPlace', { where: name }) : name,
+        place: { parentId: id, before: id === null || links ? TOP : null, newGroup: links },
+      },
+      ...(links ? groupsOf(view, id) : [])
+        .filter((g) => g.kind === 'group' && !g.locked)
+        .map((g) => ({ id: g.id, path: `${name} / ${itemName(view, g)}`, place: { parentId: g.id, before: null } })),
+    ]);
     const q = query.trim().toLowerCase();
-    return q ? out.filter((t) => t.path.toLowerCase().includes(q)) : out;
+    return q ? out.filter((x) => x.path.toLowerCase().includes(q)) : out;
   });
 
   $effect(() => {
@@ -56,23 +51,19 @@
     dialog?.close();
   }
 
-  async function choose(target: Id | null) {
+  function choose(target: Target) {
     const { ids, mode } = chooser;
     close();
-    await act(async (tx) => {
-      if (mode === 'copy') await copyItems(tx, ids, target, TOP);
-      else await moveItems(tx, ids, target, TOP);
-    });
-    if (target && view.get(target)?.kind === 'group') void touchRecent(target);
+    void placeAt(view, ids, target.place, mode === 'copy');
   }
 </script>
 
 <dialog class="dialog" bind:this={dialog} aria-label={chooser.mode === 'copy' ? t('copyTo') : t('moveTo')} onclose={close}>
-  <h2 class="section-title">{chooser.mode === 'copy' ? t('copyTo') : t('moveTo')}</h2>
+  <h2>{chooser.mode === 'copy' ? t('copyTo') : t('moveTo')}</h2>
   <input type="text" aria-label={t('findLocation')} placeholder={t('findLocation')} bind:value={query} />
   <ul class="dialog-list">
-    {#each targets as t (t.id ?? '')}
-      <li><button class="link-button" onclick={() => choose(t.id)}>{t.path}</button></li>
+    {#each targets as target (target.id ?? '')}
+      <li><button class="link-button" onclick={() => choose(target)}>{target.path}</button></li>
     {:else}
       <li class="meta">{t('noLocation')}</li>
     {/each}

@@ -31,7 +31,7 @@ const extensions = [
   {
     name: 'savetab',
     dir: path.resolve(import.meta.dirname, '../.output/chrome-mv3'),
-    importPage: 'import-export.html',
+    importPage: 'onetab.html#io',
     listPage: 'onetab.html',
     group: '.group',
     async seed(page) {

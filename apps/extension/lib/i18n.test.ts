@@ -36,6 +36,6 @@ describe('t and tn', () => {
   it('reads Korean after setLanguage', () => {
     setLanguage('ko');
     expect(tn('tabCount', 1)).toBe('탭 1개');
-    expect(tn('pageTotal', 3)).toBe('전체: 탭 3개');
+    expect(tn('linkItems', 3)).toBe('링크 3개');
   });
 });

@@ -1,12 +1,12 @@
-import { drag, expect, onetabPage, openPages, openUrls, sendWindow, SITE, test } from './fixtures';
+import { expect, onetabPage, openPages, openUrls, sendWindow, SITE, test, treeRow } from './fixtures';
 
 test('stores a window of 5 tabs as one group and closes them', async ({ context, worker, extensionId }) => {
   await openPages(context, ['1', '2', '3', '4', '5']);
   await sendWindow(worker);
   const list = await onetabPage(context, extensionId);
 
-  await expect(list.getByRole('heading', { name: 'Total: 5 tabs' })).toBeVisible();
-  await expect(list.getByRole('main').getByRole('button', { name: '5 tabs', exact: true })).toBeVisible();
+  await expect(treeRow(list, 'Unsorted').locator('.meta')).toHaveText('5');
+  await expect(list.locator('main .group-label')).toHaveText(/^Saved today \d\d:\d\d, 5 links$/);
   await expect(list.locator('.tab-link')).toHaveText(['Page 1', 'Page 2', 'Page 3', 'Page 4', 'Page 5']);
   expect(openUrls(context)).toEqual([]);
 });
@@ -45,7 +45,7 @@ test('restoring a tab removes it, a middle click keeps it, Restore all empties t
 
   await list.getByRole('button', { name: 'Restore all' }).click();
   await expect.poll(() => openUrls(context).sort()).toEqual([`${SITE}/1`, `${SITE}/2`, `${SITE}/2`, `${SITE}/3`]);
-  await expect(list.getByRole('heading', { name: 'Total: 0 tabs' })).toBeVisible();
+  await expect(list.locator('main .group')).toHaveCount(0);
 });
 
 test('a locked group keeps restored tabs and hides delete', async ({ context, worker, extensionId }) => {
@@ -55,7 +55,10 @@ test('a locked group keeps restored tabs and hides delete', async ({ context, wo
 
   await list.getByRole('button', { name: 'More…' }).click();
   await list.getByRole('menuitem', { name: 'Lock this tab group' }).click();
-  await expect(list.getByRole('button', { name: 'Delete all' })).toHaveCount(0);
+  await list.getByRole('button', { name: 'More…' }).click();
+  await expect(list.getByRole('menuitem', { name: 'Unlock this tab group' })).toBeVisible();
+  await expect(list.getByRole('menuitem', { name: 'Move to trash' })).toHaveCount(0);
+  await list.keyboard.press('Escape');
 
   await list.getByRole('link', { name: 'Page x' }).click();
   await expect.poll(() => openUrls(context)).toEqual([`${SITE}/x`]);
@@ -69,77 +72,24 @@ test('renames a group by clicking its label', async ({ context, worker, extensio
   await sendWindow(worker);
   const list = await onetabPage(context, extensionId);
 
-  await list.getByRole('main').getByRole('button', { name: '2 tabs', exact: true }).click();
+  await list.locator('.group-label').click();
   await list.locator('.group-title-input').fill('Reading');
   await list.keyboard.press('Enter');
   await expect(list.getByRole('main').getByRole('button', { name: 'Reading', exact: true })).toBeVisible();
 });
 
-test('drags a tab into another group', async ({ context, worker, extensionId }) => {
-  await openPages(context, ['a1', 'a2']);
-  await sendWindow(worker);
-  const list = await onetabPage(context, extensionId);
-  await openPages(context, ['b1']);
-  await sendWindow(worker);
-  await list.bringToFront();
-
-  const groups = list.locator('.group');
-  await expect(groups).toHaveCount(2);
-  await drag(
-    list,
-    groups.nth(0).getByRole('link', { name: 'Page b1' }),
-    groups.nth(1).getByRole('link', { name: 'Page a2' }),
-  );
-
-  await expect(list.locator('.group')).toHaveCount(1);
-  await expect(list.locator('.tab-link')).toHaveText(['Page a1', 'Page b1', 'Page a2']);
-});
-
-test('dragging a ticked tab carries the other ticked tabs with it', async ({ context, worker, extensionId }) => {
-  await openPages(context, ['a1', 'a2']);
-  await sendWindow(worker);
-  const list = await onetabPage(context, extensionId);
-  await openPages(context, ['c1', 'c2', 'c3']);
-  await sendWindow(worker);
-  await list.bringToFront();
-
-  const groups = list.locator('.group');
-  await expect(groups).toHaveCount(2);
-  // A tick shows on hover until something is ticked.
-  await list.locator('.tab').filter({ hasText: 'Page c1' }).hover();
-  await list.getByRole('checkbox', { name: 'Select Page c1' }).check();
-  await list.getByRole('checkbox', { name: 'Select Page c3' }).check();
-  await drag(
-    list,
-    groups.nth(0).getByRole('link', { name: 'Page c1' }),
-    groups.nth(1).getByRole('link', { name: 'Page a2' }),
-  );
-
-  await expect(groups.nth(0).locator('.tab-link')).toHaveText(['Page c2']);
-  await expect(groups.nth(1).locator('.tab-link')).toHaveText(['Page a1', 'Page c1', 'Page c3', 'Page a2']);
-  await expect(list.getByRole('toolbar', { name: 'Selection' })).toHaveCount(0);
-});
-
-test('imports "URL | Title" text and exports it back', async ({ context, extensionId }) => {
-  const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/import-export.html`);
-  const text = 'https://a.example/ | A\nhttps://b.example/\n\nhttps://c.example/ | C\n';
-  await page.getByRole('textbox', { name: 'Links to import' }).fill(text);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(page.getByRole('status').first()).toHaveText('Imported 3 tabs in 2 groups.');
-  await expect(page.getByRole('textbox', { name: 'Exported links' })).toHaveValue(text);
-});
-
-test('Remove duplicates in the list head keeps one copy of each URL across groups', async ({ context, worker, extensionId }) => {
+test('Remove duplicates keeps one copy of each URL across the whole list', async ({ context, worker, extensionId }) => {
   await openPages(context, ['u1', 'u2']);
   await sendWindow(worker);
   const list = await onetabPage(context, extensionId);
   await openPages(context, ['u1']);
   await sendWindow(worker);
   await list.bringToFront();
-  await expect(list.getByRole('heading', { name: 'Total: 3 tabs' })).toBeVisible();
+  await expect(list.locator('.tab-link')).toHaveText(['Page u1', 'Page u1', 'Page u2']);
 
-  await list.getByRole('button', { name: 'Remove duplicates', exact: true }).click();
-  await expect(list.getByRole('heading', { name: 'Total: 2 tabs' })).toBeVisible();
+  await treeRow(list, 'Unsorted').hover();
+  await list.getByRole('button', { name: 'More actions for Unsorted' }).click();
+  await list.getByRole('menuitem', { name: 'Remove duplicates' }).click();
   await expect(list.locator('.tab-link')).toHaveText(['Page u1', 'Page u2']);
+  await expect(list.locator('.float-bar')).toContainText('Moved 1 duplicate to trash.');
 });
