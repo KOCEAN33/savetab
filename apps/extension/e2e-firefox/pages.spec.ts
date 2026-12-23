@@ -1,15 +1,23 @@
 import { By } from 'selenium-webdriver';
 import { EXT, expect, find, test, texts } from './fixtures';
 
-test('an options choice persists across a reload', async ({ ff: { driver } }) => {
+test('a setting applies at once and persists across a reload', async ({ ff: { driver } }) => {
   await driver.get(`${EXT}/options.html`);
-  const full = () => driver.findElement(By.xpath(`//label[normalize-space()='Full']/input`));
-  await expect.poll(async () => (await full()).isSelected()).toBe(false);
+  const more = async () => (await find(driver, By.xpath(`//summary[normalize-space()='12 more settings']`))).click();
+  const address = () => find(driver, By.xpath(`//label[starts-with(normalize-space(), 'Address beside a link')]/select`));
+  await more();
+  expect(await (await address()).getAttribute('value')).toBe('domain');
 
-  await (await full()).click();
-  await expect.poll(async () => (await full()).isSelected()).toBe(true);
+  await (await find(driver, By.xpath(`//option[normalize-space()='Full']`))).click();
   await driver.navigate().refresh();
-  await expect.poll(async () => (await full()).isSelected()).toBe(true);
+  await more();
+  await expect.poll(async () => (await address()).getAttribute('value')).toBe('full');
+});
+
+test('Firefox shows how to set the shortcuts, with no button for it', async ({ ff: { driver } }) => {
+  await driver.get(`${EXT}/onetab.html#settings`);
+  await expect.poll(async () => (await texts(driver, '.setting')).join()).toContain('Manage Extension Shortcuts');
+  expect(await texts(driver, 'main button')).not.toContain('Set in the browser');
 });
 
 test('imports "URL | Title" text and exports it back', async ({ ff: { driver } }) => {

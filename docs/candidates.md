@@ -19,7 +19,6 @@ The user asked for these on 2026-11-12, to be done later.
 
 ## UI review findings left open
 
-- The options page is one long form of radio groups. Short choices could be selects on one row, with a section nav.
 - The options, import, and send pages have their own header, not the list page's top bar.
 - The send page opens on a filter label, with no heading and no empty state when 0 tabs qualify.
 - On a 390px screen the item menu covers its own group. The top bar's icon buttons have tooltips only.

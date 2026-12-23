@@ -383,6 +383,12 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
     margin-left: var(--space-xs);
   }
 
+  /* A long state takes a second line, so the search field keeps its width. */
+  .sync-state {
+    max-width: 88px;
+    text-align: right;
+  }
+
   .sync-bar {
     align-items: flex-start;
   }

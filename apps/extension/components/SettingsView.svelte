@@ -1,9 +1,10 @@
 <script lang="ts">
-  import AccountPanel from './AccountPanel.svelte';
   import { liveQuery } from 'dexie';
   import { browser } from 'wxt/browser';
   import { readSettings, SETTINGS_ID, type ItemRecord } from '@savetab/core';
+  import { backupItem, takeBackup, type Backup } from '@/lib/backup';
   import { db } from '@/lib/db';
+  import { t } from '@/lib/i18n';
   import {
     defaultDeviceSettings,
     deviceSettingsItem,
@@ -12,38 +13,35 @@
     setSettings,
     type DeviceSettings,
   } from '@/lib/settings';
-  import { t } from '@/lib/i18n';
-  import { backupItem, takeBackup, type Backup } from '@/lib/backup';
+  import { dateTime } from '@/lib/sync-text';
+  import AccountPanel from './AccountPanel.svelte';
   import Choice from './Choice.svelte';
+  import ExcludedSites from './ExcludedSites.svelte';
+  import Toggle from './Toggle.svelte';
 
   const record = liveQuery(() => db.items.get(SETTINGS_ID));
   const s = $derived(readSettings($record as ItemRecord | undefined));
 
   let device = $state<DeviceSettings>(defaultDeviceSettings);
-  void getDeviceSettings().then((d) => (device = d));
-  deviceSettingsItem.watch(() => void getDeviceSettings().then((d) => (device = d)));
-
   let backup = $state<Backup | null>(null);
-  void backupItem.getValue().then((b) => (backup = b));
-  backupItem.watch((b) => (backup = b));
-
-  let newDomain = $state('');
-
-  function addDomain() {
-    const host = newDomain.trim().toLowerCase();
-    newDomain = '';
-    if (host && !s.excludedDomains.includes(host)) void setSettings({ excludedDomains: [...s.excludedDomains, host] });
-  }
+  $effect(() => {
+    const readDevice = () => void getDeviceSettings().then((d) => (device = d));
+    readDevice();
+    void backupItem.getValue().then((b) => (backup = b));
+    const unwatch = [deviceSettingsItem.watch(readDevice), backupItem.watch((b) => (backup = b))];
+    return () => unwatch.forEach((stop) => stop());
+  });
 
   const shortcutsUrl = import.meta.env.FIREFOX ? null : 'chrome://extensions/shortcuts';
 </script>
 
-<div>
+<div class="settings">
   <AccountPanel />
 
-  <h2 class="section-title">{t('storingTabs')}</h2>
+  <h2>{t('options')}</h2>
   <Choice
-    legend={t('toolbarActionLegend')}
+    device
+    label={t('toolbarActionLegend')}
     value={device.toolbarAction}
     options={[
       ['sendWindow', t('toolbarSendWindow')],
@@ -54,68 +52,7 @@
     onchange={(v) => setDeviceSettings({ toolbarAction: v })}
   />
   <Choice
-    legend={t('pinnedTabsLegend')}
-    value={s.pinnedTabs}
-    options={[
-      ['skip', t('pinnedSkip')],
-      ['allow', t('pinnedAllow')],
-    ]}
-    onchange={(v) => setSettings({ pinnedTabs: v })}
-  />
-  <Choice
-    legend={t('duplicatesLegend')}
-    value={s.duplicates}
-    options={[
-      ['allow', t('duplicatesAllow')],
-      ['reject', t('duplicatesReject')],
-    ]}
-    onchange={(v) => setSettings({ duplicates: v })}
-  />
-  <Choice
-    legend={t('titleOnDuplicateLegend')}
-    value={s.titleOnDuplicate}
-    options={[
-      ['keep', t('titleKeep')],
-      ['update', t('titleUpdate')],
-    ]}
-    onchange={(v) => setSettings({ titleOnDuplicate: v })}
-  />
-  <Choice
-    legend={t('afterStoreLegend')}
-    value={device.openAfterStore}
-    options={[
-      [true, t('afterStoreShow')],
-      [false, t('afterStoreStay')],
-    ]}
-    onchange={(v) => setDeviceSettings({ openAfterStore: v })}
-  />
-
-  <fieldset class="choice">
-    <legend>{t('excludedLegend')}</legend>
-    {#each s.excludedDomains as host (host)}
-      <div class="row">
-        <span>{host}</span>
-        <button
-          class="link-button"
-          onclick={() => setSettings({ excludedDomains: s.excludedDomains.filter((d) => d !== host) })}>{t('remove')}</button
-        >
-      </div>
-    {/each}
-    <form
-      class="row"
-      onsubmit={(e) => {
-        e.preventDefault();
-        addDomain();
-      }}
-    >
-      <input type="text" placeholder="www.example.com" bind:value={newDomain} aria-label={t('hostToExclude')} />
-      <button class="button" type="submit">{t('add')}</button>
-    </form>
-  </fieldset>
-
-  <h2 class="section-title">{t('restoringTabs')}</h2>
-  <Choice
-    legend={t('afterRestoreLegend')}
+    label={t('afterRestoreLegend')}
     value={s.afterRestore}
     options={[
       ['remove', t('afterRestoreRemove')],
@@ -124,7 +61,7 @@
     onchange={(v) => setSettings({ afterRestore: v })}
   />
   <Choice
-    legend={t('restoreGroupLegend')}
+    label={t('restoreGroupLegend')}
     value={s.restoreGroupTarget}
     options={[
       ['newUnlessAlone', t('restoreNewUnlessAlone')],
@@ -133,109 +70,129 @@
     ]}
     onchange={(v) => setSettings({ restoreGroupTarget: v })}
   />
+  <ExcludedSites hosts={s.excludedDomains} onchange={(hosts) => setSettings({ excludedDomains: hosts })} />
   <Choice
-    legend={t('restoreTabLegend')}
-    value={s.switchToRestored}
+    device
+    label={t('themeLegend')}
+    value={device.theme}
     options={[
-      [true, t('restoreTabSwitch')],
-      [false, t('restoreTabStay')],
+      ['auto', t('themeAuto')],
+      ['light', t('themeLight')],
+      ['dark', t('themeDark')],
     ]}
-    onchange={(v) => setSettings({ switchToRestored: v })}
+    onchange={(v) => setDeviceSettings({ theme: v })}
   />
   <Choice
-    legend={t('groupTitleClickLegend')}
-    value={s.groupTitleClick}
-    options={[
-      ['edit', t('groupTitleEdit')],
-      ['restore', t('groupTitleRestore')],
-    ]}
-    onchange={(v) => setSettings({ groupTitleClick: v })}
-  />
-  <Choice
-    legend={t('discardLegend')}
-    value={s.discardOnOpen}
-    options={[
-      [false, t('discardOff')],
-      [true, t('discardOn')],
-    ]}
-    onchange={(v) => setSettings({ discardOnOpen: v })}
-  />
-
-  <h2 class="section-title">{t('display')}</h2>
-  <Choice
-    legend={t('urlDisplayLegend')}
-    value={s.urlDisplay}
-    options={[
-      ['none', t('urlNone')],
-      ['domain', t('urlDomain')],
-      ['abbreviated', t('urlAbbreviated')],
-      ['full', t('urlFull')],
-    ]}
-    onchange={(v) => setSettings({ urlDisplay: v })}
-  />
-  <Choice
-    legend={t('copyFormatLegend')}
-    value={s.copyFormat}
-    options={[
-      ['rich', t('copyRich')],
-      ['urlTitle', t('copyUrlTitle')],
-      ['titleUrl', t('copyTitleUrl')],
-      ['url', t('copyUrl')],
-      ['markdown', t('copyMarkdown')],
-    ]}
-    onchange={(v) => setSettings({ copyFormat: v })}
-  />
-  <Choice
-    legend={t('startupLegend')}
-    value={device.openAtStartup}
-    options={[
-      [false, t('startupNo')],
-      [true, t('startupYes')],
-    ]}
-    onchange={(v) => setDeviceSettings({ openAtStartup: v })}
-  />
-  <Choice
-    legend={t('displayActionLegend')}
-    value={device.openOneTabMode}
-    options={[
-      ['switch', t('displaySwitch')],
-      ['move', t('displayMove')],
-    ]}
-    onchange={(v) => setDeviceSettings({ openOneTabMode: v })}
-  />
-  <Choice
-    legend={t('contextMenuLegend')}
-    value={device.contextMenu}
-    options={[
-      [true, t('contextMenuOn')],
-      [false, t('contextMenuOff')],
-    ]}
-    onchange={(v) => setDeviceSettings({ contextMenu: v })}
-  />
-  <Choice
-    legend={t('languageLegend')}
+    device
+    label={t('languageLegend')}
     value={device.language}
     options={[
       ['auto', t('languageAuto')],
-      ['en', t('languageEn')],
       ['ko', t('languageKo')],
+      ['en', t('languageEn')],
     ]}
     onchange={(v) => setDeviceSettings({ language: v })}
   />
 
-  <h2 class="section-title">{t('backupTitle')}</h2>
-  <p class="row">
-    <span role="status"
-      >{backup ? t('backupLast', { date: new Date(backup.takenAt).toLocaleString() }) : t('backupNone')}</span
-    >
-    <button class="button" onclick={takeBackup}>{t('backupNow')}</button>
-  </p>
+  <details class="disclosure">
+    <summary>{t('moreSettings')}</summary>
+    <h3 class="meta">{t('storingTabs')}</h3>
+    <Toggle
+      label={t('pinnedAllow')}
+      on={s.pinnedTabs === 'allow'}
+      onchange={(on) => setSettings({ pinnedTabs: on ? 'allow' : 'skip' })}
+    />
+    <Toggle
+      label={t('duplicatesReject')}
+      on={s.duplicates === 'reject'}
+      onchange={(on) => setSettings({ duplicates: on ? 'reject' : 'allow' })}
+    />
+    <Toggle
+      label={t('titleUpdate')}
+      on={s.titleOnDuplicate === 'update'}
+      onchange={(on) => setSettings({ titleOnDuplicate: on ? 'update' : 'keep' })}
+    />
+    <Toggle
+      device
+      label={t('afterStoreShow')}
+      on={device.openAfterStore}
+      onchange={(on) => setDeviceSettings({ openAfterStore: on })}
+    />
+    <h3 class="meta">{t('restoringTabs')}</h3>
+    <Toggle
+      label={t('restoreTabSwitch')}
+      on={s.switchToRestored}
+      onchange={(on) => setSettings({ switchToRestored: on })}
+    />
+    <Toggle label={t('discardOn')} on={s.discardOnOpen} onchange={(on) => setSettings({ discardOnOpen: on })} />
+    <Choice
+      label={t('groupTitleClickLegend')}
+      value={s.groupTitleClick}
+      options={[
+        ['edit', t('groupTitleEdit')],
+        ['restore', t('groupTitleRestore')],
+      ]}
+      onchange={(v) => setSettings({ groupTitleClick: v })}
+    />
+    <h3 class="meta">{t('display')}</h3>
+    <Choice
+      label={t('urlDisplayLegend')}
+      value={s.urlDisplay}
+      options={[
+        ['domain', t('urlDomain')],
+        ['none', t('urlNone')],
+        ['abbreviated', t('urlAbbreviated')],
+        ['full', t('urlFull')],
+      ]}
+      onchange={(v) => setSettings({ urlDisplay: v })}
+    />
+    <Choice
+      label={t('copyFormatLegend')}
+      value={s.copyFormat}
+      options={[
+        ['rich', t('copyRich')],
+        ['urlTitle', t('copyUrlTitle')],
+        ['titleUrl', t('copyTitleUrl')],
+        ['url', t('copyUrl')],
+        ['markdown', t('copyMarkdown')],
+      ]}
+      onchange={(v) => setSettings({ copyFormat: v })}
+    />
+    <Toggle
+      device
+      label={t('startupYes')}
+      on={device.openAtStartup}
+      onchange={(on) => setDeviceSettings({ openAtStartup: on })}
+    />
+    <Choice
+      device
+      label={t('displayActionLegend')}
+      value={device.openOneTabMode}
+      options={[
+        ['switch', t('displaySwitch')],
+        ['move', t('displayMove')],
+      ]}
+      onchange={(v) => setDeviceSettings({ openOneTabMode: v })}
+    />
+    <Toggle
+      device
+      label={t('contextMenuLegend')}
+      on={device.contextMenu}
+      onchange={(on) => setDeviceSettings({ contextMenu: on })}
+    />
+  </details>
 
-
-  <h2 class="section-title">{t('keyboardShortcuts')}</h2>
-  {#if shortcutsUrl}
-    <button class="button" onclick={() => browser.tabs.create({ url: shortcutsUrl })}>{t('configureShortcuts')}</button>
-  {:else}
-    <p>{t('firefoxShortcuts')}</p>
-  {/if}
+  <h2>{t('backupTitle')}</h2>
+  <div class="setting">
+    <span role="status">{backup ? t('backupLast', { date: dateTime(backup.takenAt) }) : t('backupNone')}</span>
+    <button class="link-button" onclick={takeBackup}>{t('backupNow')}</button>
+  </div>
+  <div class="setting">
+    {#if shortcutsUrl}
+      <span>{t('keyboardShortcuts')}</span>
+      <button class="link-button" onclick={() => browser.tabs.create({ url: shortcutsUrl })}>{t('configureShortcuts')}</button>
+    {:else}
+      <span>{t('keyboardShortcuts')}<span class="setting-hint meta">{t('firefoxShortcuts')}</span></span>
+    {/if}
+  </div>
 </div>

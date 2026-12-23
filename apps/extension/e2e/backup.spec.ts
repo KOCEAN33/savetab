@@ -11,10 +11,10 @@ test('a list lost from IndexedDB comes back from the backup when the background 
   await expect(list.locator('.tab-link')).toHaveText(['Page b1', 'Page b2']);
 
   const options = await context.newPage();
-  await options.goto(`chrome-extension://${extensionId}/options.html`);
+  await options.goto(`chrome-extension://${extensionId}/onetab.html#settings`);
   await expect(options.getByText('No backup yet.', { exact: false })).toBeVisible();
   await options.getByRole('button', { name: 'Back up now' }).click();
-  await expect(options.getByText('Last backup:', { exact: false })).toBeVisible();
+  await expect(options.getByText('Last backup', { exact: false })).toBeVisible();
 
   await options.evaluate(
     () =>

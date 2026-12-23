@@ -1,19 +1,16 @@
-import { expect, onetabPage, openPages, sendWindow, test } from './fixtures';
+import { expect, test } from './fixtures';
 
-test('the header theme button switches the list page to the dark palette', async ({ context, worker, extensionId }) => {
-  await openPages(context, ['d1']);
-  await sendWindow(worker);
-  const list = await onetabPage(context, extensionId);
-  // The body paints --color-surface. Its computed value is rgb(), which the CSS minifier cannot shorten.
-  const surface = () => list.evaluate(() => getComputedStyle(document.body).backgroundColor);
+test('the theme setting switches the page to the dark palette and back', async ({ context, extensionId }) => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#settings`);
+  // The body paints --color-ground. Its computed value is rgb(), which the CSS minifier cannot shorten.
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 
-  await list.getByRole('button', { name: 'Theme: Automatic' }).click();
-  await list.getByRole('button', { name: 'Theme: Light' }).click();
-  await expect(list.getByRole('button', { name: 'Theme: Dark' })).toBeVisible();
-  // DESIGN.md dark-surface #17181b.
-  expect(await surface()).toBe('rgb(23, 24, 27)');
+  await page.getByLabel('Theme').selectOption('Dark');
+  // DESIGN.md dark-ground #0e0e0e.
+  await expect.poll(ground).toBe('rgb(14, 14, 14)');
 
-  await list.getByRole('button', { name: 'Theme: Dark' }).click();
-  await expect(list.getByRole('button', { name: 'Theme: Automatic' })).toBeVisible();
-  expect(await surface()).toBe('rgb(255, 255, 255)');
+  await page.getByLabel('Theme').selectOption('Automatic');
+  // DESIGN.md ground #ebebeb.
+  await expect.poll(ground).toBe('rgb(235, 235, 235)');
 });
