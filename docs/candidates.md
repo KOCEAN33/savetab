@@ -37,6 +37,7 @@ The user asked for these on 2026-11-12, to be done later.
 ## Open choices and code follow-ups
 
 - features.md lists two `P1` items that are not built: export from a chosen location (the import and export screen exports the whole root) and an import destination (import always lands at the root).
+- `e2e/account.spec.ts` "a removed device keeps its list" failed once in Chromium and passed the next 11 runs alone and a full run. Its error was not kept, and no cause is known.
 - The Firefox GUI check has not covered P2 multi-select, sort, collapse, paging, or keyboard navigation. Chromium e2e covers them.
 
 - An unnamed group reads as its first link and how many follow on the list, and as its tab count in the context menu, the HTML file, and a shared page (`lib/menus.ts`, `lib/save-html.ts`, `lib/share.ts`).
