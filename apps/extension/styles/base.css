@@ -200,7 +200,7 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
   box-sizing: border-box;
   max-width: 900px;
   margin: 0 auto;
-  padding: var(--space-xl) var(--space-lg) 120px;
+  padding: var(--space-xl) var(--space-lg) calc(6 * var(--space-xl));
 }
 
 .top {
@@ -254,7 +254,7 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
   flex: 1;
   min-width: 0;
   min-height: 36px;
-  padding: 0 116px 0 var(--space-md); /* the width of "Search options 2" */
+  padding: 0 calc(100px + var(--space-lg)) 0 var(--space-md); /* the width of "Search options 2" */
 }
 
 .search-conditions {
