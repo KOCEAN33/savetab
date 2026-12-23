@@ -1,5 +1,5 @@
 import { By } from 'selenium-webdriver';
-import { EXT, expect, find, test } from './fixtures';
+import { EXT, expect, find, test, texts } from './fixtures';
 
 test('a setting applies at once and persists across a reload', async ({ ff: { driver } }) => {
   await driver.get(`${EXT}/options.html`);
