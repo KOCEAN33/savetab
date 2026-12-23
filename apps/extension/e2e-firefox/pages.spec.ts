@@ -13,7 +13,7 @@ test('an options choice persists across a reload', async ({ ff: { driver } }) =>
 });
 
 test('imports "URL | Title" text and exports it back', async ({ ff: { driver } }) => {
-  await driver.get(`${EXT}/import-export.html`);
+  await driver.get(`${EXT}/onetab.html#io`);
   const text = 'https://a.example/ | A\nhttps://b.example/\n\nhttps://c.example/ | C\n';
   await (await find(driver, By.css('textarea[aria-label="Links to import"]'))).sendKeys(text);
   await (await find(driver, By.xpath(`//button[normalize-space()='Import']`))).click();

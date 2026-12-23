@@ -1,6 +1,6 @@
 import { drag, expect, linkRow, listWith, newFolder, test, treeRow } from './fixtures';
 
-/** Pictures of the list to look at, in /tmp/savetab-shots. The widths and themes are the ones DESIGN.md covers. */
+/** Pictures of every screen to look at, in /tmp/savetab-shots. The widths and themes are the ones DESIGN.md covers. */
 const LINKS = [
   [
     ['https://news.ycombinator.com/item?id=41234567', 'Show HN: A tiny Postgres-backed sync server'],
@@ -79,5 +79,13 @@ for (const lang of ['en', 'ko'] as const)
         await treeRow(list, 'Homelab').locator('.tree-name').click();
         await list.mouse.move(0, 0);
         await shot('folder');
+        for (const screen of ['io', 'trash', 'settings']) {
+          await list.goto(`chrome-extension://${extensionId}/onetab.html#${screen}`);
+          await list.waitForTimeout(300);
+          await shot(screen);
+        }
+        await list.goto(`chrome-extension://${extensionId}/send.html`);
+        await list.waitForTimeout(300);
+        await shot('send');
       });
     }

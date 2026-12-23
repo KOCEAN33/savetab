@@ -241,6 +241,7 @@
   min-height: 40px;
   padding: 0 var(--space-md) 0 var(--space-sm);
   border-radius: var(--radius-sm);
+  background: var(--color-panel);
   font-size: var(--text-link);
 }
 

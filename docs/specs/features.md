@@ -91,7 +91,7 @@ Group and folder More menu: Rename / Add note `P1`/`P2`, Lock / Unlock `P1`, Sta
 - Export: plain text, one tab per line as `URL | Title`. Export from a chosen location. `P1`
 - Import: paste plain text in the same format, title optional, protocol required. Choose a destination. `P1`
 - Paste rich text from a web page or document, links are extracted. `P3`
-- Import browser bookmarks (folder and sub-folders) and reading list, behind optional permissions. `P3`
+- Import browser bookmarks (a chosen folder, with each sub-folder as its own top-level folder named "Parent / Child") and reading list, behind optional permissions. `P3`
 - Copy to clipboard format: `URL | Title`, `Title URL`, URL only, Markdown, rich text where available. `P2`
 - Save a folder as a downloadable HTML file. `P3`
 

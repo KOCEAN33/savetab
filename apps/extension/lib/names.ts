@@ -27,14 +27,14 @@ export function groupName(view: ListView, group: Group): string {
   const [first, ...rest] = view.tabs(group.id);
   if (!first) return t('emptyGroup');
   const title = cut(view.title(first) || first.url);
-  return rest.length > 0 ? t('andMore', { title, n: rest.length }) : title;
+  return rest.length > 0 ? `${title} ${t('andMore', { n: rest.length })}` : title;
 }
 
 /** The two parts of an unnamed group's label, for a row that shortens the title and keeps the count. */
 export function groupLabel(view: ListView, group: Group): { title: string; more: string } | null {
   const [first, ...rest] = view.tabs(group.id);
   if (group.title || !first || rest.length === 0) return null;
-  return { title: view.title(first) || first.url, more: t('andMore', { title: '', n: rest.length }) };
+  return { title: view.title(first) || first.url, more: ` ${t('andMore', { n: rest.length })}` };
 }
 
 /** When a group came to be, and its size, such as "Saved today 14:05, 4 links". */

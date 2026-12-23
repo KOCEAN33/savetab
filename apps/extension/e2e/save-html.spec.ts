@@ -6,7 +6,7 @@ test('"Save as HTML file" downloads the group as a page of links', async ({ cont
   await sendWindow(worker);
   const list = await onetabPage(context, extensionId);
   const group = list.locator('.group').first();
-  await group.getByRole('button', { name: '2 tabs', exact: true }).click();
+  await group.locator('.group-label').click();
   await list.locator('.group-title-input').fill('Reading: week 1');
   await list.keyboard.press('Enter');
 

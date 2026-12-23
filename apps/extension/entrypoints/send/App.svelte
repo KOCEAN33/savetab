@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { browser, type Browser } from 'wxt/browser';
   import { ListView, normalizeUrl, type Group, type Id, type ItemRecord } from '@savetab/core';
@@ -72,56 +73,64 @@
 </script>
 
 <svelte:window
-  onkeydown={(e) => {
+  onkeydown={async (e) => {
     const target = e.target as HTMLElement;
     if (e.key !== '/' || target.closest('input, textarea, select')) return;
     e.preventDefault();
     mode = 'existing';
+    await tick();
     searchEl?.focus();
   }}
 />
 
 <main class="popup-main">
-  <fieldset class="choice">
-    <legend>{t('popupFilters')}</legend>
-    <label><input type="checkbox" bind:checked={pinned} /> {t('popupIncludePinned')}</label>
-    <label><input type="checkbox" bind:checked={grouped} /> {t('popupIncludeGrouped')}</label>
-    <label><input type="checkbox" bind:checked={stored} /> {t('popupIncludeStored')}</label>
-    {#each hosts as host (host)}
-      <label>
-        <input
-          type="checkbox"
-          checked={!hiddenHosts.has(host)}
-          onchange={(e) => (e.currentTarget.checked ? hiddenHosts.delete(host) : hiddenHosts.add(host))}
-        />
-        {host}
-      </label>
-    {/each}
-  </fieldset>
+  <details class="popup-filters">
+    <summary>
+      <span>{t('popupFilters')}</span>
+      {#if tabs.length > shown.length}<span class="meta">{tn('popupHidden', tabs.length - shown.length)}</span>{/if}
+    </summary>
+    <div class="popup-conditions">
+      <label><input type="checkbox" bind:checked={pinned} /> {t('popupIncludePinned')}</label>
+      <label><input type="checkbox" bind:checked={grouped} /> {t('popupIncludeGrouped')}</label>
+      <label><input type="checkbox" bind:checked={stored} /> {t('popupIncludeStored')}</label>
+      {#each hosts as host (host)}
+        <label>
+          <input
+            type="checkbox"
+            checked={!hiddenHosts.has(host)}
+            onchange={(e) => (e.currentTarget.checked ? hiddenHosts.delete(host) : hiddenHosts.add(host))}
+          />
+          {host}
+        </label>
+      {/each}
+    </div>
+  </details>
 
-  <ul class="tabs" aria-label={t('popupTabs')}>
+  <ul class="popup-tabs" aria-label={t('popupTabs')}>
     {#each shown as tab (tab.id)}
-      <li class="tab">
+      <li>
         <label>
           <input
             type="checkbox"
             checked={!unticked.has(tab.id!)}
             onchange={(e) => (e.currentTarget.checked ? unticked.delete(tab.id!) : unticked.add(tab.id!))}
           />
-          {tab.title || tab.url}
+          {#if tab.favIconUrl}<img class="popup-icon" src={tab.favIconUrl} alt="" />{/if}
+          <span class="popup-title">{tab.title || tab.url}</span>
         </label>
       </li>
     {/each}
   </ul>
 
-  <fieldset class="choice">
-    <legend>{t('popupDestination')}</legend>
-    <label><input type="radio" bind:group={mode} value="new" /> {t('popupNewGroup')}</label>
+  <fieldset class="popup-destination">
+    <legend class="meta">{t('popupDestination')}</legend>
+    <div class="popup-line">
+      <label><input type="radio" bind:group={mode} value="new" /> {t('popupNewGroup')}</label>
+      <label><input type="radio" bind:group={mode} value="existing" /> {t('popupExistingGroup')}</label>
+    </div>
     {#if mode === 'new'}
       <input type="text" aria-label={t('groupName')} placeholder={t('groupName')} bind:value={title} />
-    {/if}
-    <label><input type="radio" bind:group={mode} value="existing" /> {t('popupExistingGroup')}</label>
-    {#if mode === 'existing'}
+    {:else}
       <input
         type="search"
         aria-label={t('popupFindGroup')}
@@ -129,25 +138,25 @@
         bind:this={searchEl}
         bind:value={groupQuery}
       />
-      <select aria-label={t('popupGroup')} size="6" bind:value={groupId}>
+      <select aria-label={t('popupGroup')} size="4" bind:value={groupId}>
         {#each destinations as g (g.id)}<option value={g.id}>{groupLabel(g)}</option>{/each}
       </select>
     {/if}
   </fieldset>
 
-  <p class="row">
+  <div class="popup-line">
     <button
-      class="button button-primary"
+      class="button button-primary popup-send"
       disabled={chosen.length === 0 || (mode === 'existing' && !groupId)}
       onclick={() => send(true)}>{tn('popupSend', chosen.length)}</button
     >
     {#if mode === 'existing' && groupId}
       <button class="button" disabled={chosen.length === 0} onclick={() => send(false)}>{t('popupMerge')}</button>
     {/if}
-  </p>
-  <p class="row">
+  </div>
+  <div class="popup-line">
     <button class="link-button" onclick={() => closeTabs(storedTabIds(tabs, storedUrls))}>{t('popupCloseStored')}</button>
     <button class="link-button" onclick={() => closeTabs(duplicateTabIds(tabs))}>{t('popupCloseDuplicates')}</button>
-  </p>
-  <p class="meta" role="status">{status}</p>
+  </div>
+  <p class="meta popup-status" role="status">{status}</p>
 </main>
