@@ -7,6 +7,7 @@ export * from './memory';
 export * from './query';
 export * from './order';
 export * from './mutations';
+export * from './undo';
 export * from './snapshot';
 export * from './remote';
 export * from './textio';

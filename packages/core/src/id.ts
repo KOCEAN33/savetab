@@ -1,3 +1,12 @@
+const MADE = 'made-';
+
+/**
+ * Id of a group the user made in the list, as opposed to one that open tabs were saved into. The id
+ * carries it because every device keeps an id as it is, while a build drops a field it does not sync.
+ */
+export const madeId = (now?: number): string => MADE + uuidv7(now);
+export const isMadeId = (id: string): boolean => id.startsWith(MADE);
+
 /** RFC 9562 UUIDv7: 48-bit ms timestamp, then random bits. Sorts by creation time. */
 export function uuidv7(now = Date.now()): string {
   const b = crypto.getRandomValues(new Uint8Array(16));

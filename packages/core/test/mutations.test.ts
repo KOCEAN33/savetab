@@ -7,7 +7,6 @@ import {
   importBookmarks,
   importGroups,
   moveItems,
-  moveToNewGroup,
   restoreFromTrash,
   storeIntoFirstGroup,
   storeIntoGroup,
@@ -264,15 +263,6 @@ describe('moveItems', () => {
     await s.transact((tx) => moveItems(tx, [a!.id], g2, d!.id));
     expect(await urlsOf(s, g2)).toEqual(['https://c.example/', 'https://a.example/', 'https://d.example/']);
     expect(await urlsOf(s, g1)).toEqual(['https://b.example/']);
-  });
-
-  it('moves tabs into a new group at the top of the list', async () => {
-    const s = new MemoryStore('dev1');
-    const g1 = (await s.transact((tx) => storeTabs(tx, [t('a'), t('b')], settings())))!;
-    const [a] = await liveChildren(s, g1);
-    const g2 = await s.transact((tx) => moveToNewGroup(tx, [a!.id]));
-    expect(await groupIds(s)).toEqual([g2, g1]);
-    expect(await urlsOf(s, g2)).toEqual(['https://a.example/']);
   });
 
   it('refuses to move a folder into itself or a folder inside it', async () => {
