@@ -15,7 +15,7 @@ savetab's sync is end-to-end encrypted against a server that is untrusted for co
 - Generation re-check: a push, a snapshot upload, and a reset read the user's generation again under the user's row lock, so another device's request authorized just before a reset cannot write after it.
 - Passphrase length: 12 to 1024 code points after NFKC, with no other rule, and `PassphraseLengthError` carries the counted length.- Argon2id parameters: the wrap stores `t`, `m`, `p`, and the salt, but unwrapping takes only t=3, m=65536 KiB, p=4, RFC 9106's second recommended setting. A server cannot lower the work to speed a guess or raise it to stall a device.
 - Key proof: HKDF of the account key with info `savetab-auth-v2|<generation>`. The server stores only its SHA-256, so a database leak gives no proof to replay.
-- Argon2id at 64 MiB runs only on the sync page, through the package entry `@savetab/core/passphrase` that `.oxlintrc.json` keeps out of the background worker. The extension pages' CSP adds `'wasm-unsafe-eval'` for its WebAssembly.
+- Argon2id at 64 MiB runs only on the settings screen, through the package entry `@savetab/core/passphrase` that `.oxlintrc.json` keeps out of the background worker. The extension pages' CSP adds `'wasm-unsafe-eval'` for its WebAssembly.
 
 ## Consequences
 

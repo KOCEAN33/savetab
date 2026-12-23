@@ -19,31 +19,28 @@ The user asked for these on 2026-11-12, to be done later.
 
 ## UI review findings left open
 
-- The options, import, and send pages have their own header, not the list page's top bar.
-- The send page opens on a filter label, with no heading and no empty state when 0 tabs qualify.
-- On a 390px screen the item menu covers its own group. The top bar's icon buttons have tooltips only.
-- The list page reads every record before it draws (`db.items.toArray()` in `entrypoints/onetab/App.svelte`). With 3,000 stored tabs in 150 groups its first group paints at a median of 107 ms after navigation, against 564 ms for OneTab 2.24 with the same links (`apps/extension/scripts/first-open.mjs`, Playwright Chromium, 15 opens each, slowest savetab open 116 ms, fastest OneTab open 159 ms). A per-folder query would cut the read further.
-- On a 390px screen the selection bar wraps its 7 actions into 4 lines and covers the last rows. Every action, "Move to trash" included, is the same blue link.
-- At the 960px list width a short title sits far from its domain at the row's right end. A screenshot review asked for the domain right after the title.
+- The send popup opens on a filter label, with no heading. It shows an empty box when 0 tabs qualify, and another under "Existing group" when the list has no group.
+- On a 390px screen the tree takes up to 40% of the height, so the first link sits at half the screen. A screenshot review of every screen asked for a tree that folds into one row.
+- The list page reads every record before it draws (`db.items.toArray()` in `entrypoints/onetab/App.svelte`). A per-folder query would cut the read. `apps/extension/scripts/first-open.mjs` measures the first paint.
+- On a 390px screen the selection bar wraps its 7 actions into 2 or 3 lines and covers the last rows. Every action, "Move to trash" included, looks the same.
 - Group heads use role `treeitem` for keyboard focus, but no element around them has role `tree`.
-- Folders cannot be reordered by drag. A folder chip shows in the order its `order` key gives, and "Sort groups" does not sort folders.
-- A folder has no tick, so a bulk move of several folders goes one folder at a time through the folder's menu.
-- `mergeGroups` in core has no UI caller. OneTab merges a group dropped on another group.
-- Importing 12,000 lines on the import page did not finish within 2 minutes.
+- A menu opened near the bottom of the page covers the result line and its "Undo".
+- A trash row names no address and no folder, so a tab and a group that starts with it look alike.
+- The import screen shows no count of links and groups before an import or an export.
+- A selection holds links or groups, so folders move one at a time.
+- `mergeGroups` in core has no UI caller. A group dropped on another lands beside it, where OneTab merges the two.
+- Importing 12,000 lines on the import screen did not finish within 2 minutes. Not measured since the screen was rebuilt.
 
 ## Open choices and code follow-ups
 
-- features.md lists two `P1` items that are not built: export from a chosen location (the import-export page exports the whole root) and an import destination (import always lands at the root).
-- Under a full `pnpm test:e2e:firefox` run, `e2e-firefox/pages.spec.ts` fails about one run in five: the import test once with `StaleElementReferenceError` on the import textarea, the list-page test once with "No links found". Each passes alone. No cause is confirmed.
+- features.md lists two `P1` items that are not built: export from a chosen location (the import and export screen exports the whole root) and an import destination (import always lands at the root).
 - The Firefox GUI check has not covered P2 multi-select, sort, collapse, paging, or keyboard navigation. Chromium e2e covers them.
 
-- Guess, not reproduced: ticked tabs and a ticked group dragged together and dropped outside the origin group raise the mixed-kinds alert, and the origin group then draws without the dragged and carried rows until its data next changes (`GroupView.svelte` `finalize`).
-- Dragging tabs into a group does not update the recent destination list. Only sends and moves through the location dialog do (plan P2 step 10). Counting drags needs `GroupView` to tell a drop from another group apart from a reorder.
-- The default group label `tn('tabCount', n)` is computed separately in `GroupView.svelte`, `LocationDialog.svelte`, `TrashView.svelte`, `lib/menus.ts`, and `entrypoints/send/App.svelte`. One shared helper would replace them.
+- An unnamed group reads as its first link and how many follow on the list, and as its tab count in the context menu, the HTML file, and a shared page (`lib/menus.ts`, `lib/save-html.ts`, `lib/share.ts`).
 - Errors thrown by `@savetab/core`, such as a locked group refusing a change, reach `alert` in English. Core has no locale, so a translation needs error codes mapped to locale keys.
 - Restoring a single tab ignores `discardOnOpen`. Only group and selection restores discard.
 - "Import reading list" shows in every Chrome build, since `browser.readingList` is undefined until the optional permission is granted. No e2e or GUI run has imported a real reading list.
-- A group's sticky `restoreTarget`, such as incognito, is not shown on the group, so "Restore all" opening a private window can surprise the user. Showing it on the meta line would make it visible.
+- A group's sticky `restoreTarget`, such as incognito, is not shown on the group, so "Restore all" opening a private window can surprise the user. `states` in `lib/names.ts` could name it.
 - The rich text paste unit test covers anchor filtering only. `DOMParser` parsing is covered by the e2e paste, since vitest runs without a DOM.
 
 ## Sync server follow-ups
@@ -67,10 +64,10 @@ Open questions for the owner about the `/v2` contract (`apps/server/api/openapi.
 - Each device counts the 5,000 ops from the last snapshot it uploaded or read itself, so two devices that pull the same log both upload one. A pull answer that carried the snapshot's `seq` would let the second skip it.
 - A snapshot holds the uploader's records with no receive time. A field the uploader wrote while its clock ran more than `MAX_SKEW_MS` ahead reaches a device that reads the snapshot, though every device skips that op in a pull.
 - A snapshot is sealed and sent as one JSON body, base64 built in memory (`uploadSnapshot` in `apps/extension/lib/sync.ts`). No test measures it with a large list.
-- A device that logs in on the sync page and leaves before it holds the key stays in the account's device list. The login lives in the page's memory, so a reload starts over and the next login makes another device.
+- A device that logs in on the settings screen and leaves the page before it holds the key stays in the account's device list. The login lives in the page's memory, so a reload starts over and the next login makes another device.
 - `apps/extension/lib/account.ts` has no unit test. The e2e of `e2e/account.spec.ts` and `e2e-firefox/account.spec.ts` covers its flows.
-- The sync page shows the recovery key at the 18px headline size, the largest step `DESIGN.md` has. A screenshot review asked for a larger key and a step heading per state.
-- `meta` `skippedOps`, the `seq`s of pulled ops that did not open, has no reader and no size cap. Nothing shows the user that ops were skipped.
+- The recovery key shows at 16px and breaks where the line ends. A screenshot review asked for a larger key in rows of equal length.
+- `meta` `skippedOps`, the `seq`s of pulled ops that did not open, has no size cap.
 - `e2e-firefox/sync.spec.ts` "a device that joins uploads the tabs it already holds" once failed 5 runs in a row for about 5 minutes, with the joining profile holding 0 items right after the join, and passed more than 10 runs after on the same sources. No cause is confirmed.
 - A snapshot that fails to open stops the sync cycle, unlike an op, by choice: skipping it would leave the device without the ops it replaced.
 - A sync cycle that loaded the account key before this device's own reset can pull during the reset: ops sealed under the new generation land in `skippedOps`, and its cursor write can overwrite the one `saveResetKey` set.
@@ -88,7 +85,6 @@ Structure:
 - `sortGroups` reissues keys over live siblings only, so a trashed sibling can share a key with a live one. `orderKeys` re-keys the tie when something is inserted there.
 - `mutations.ts` holds capture policy, tree edits, and trash. Its `max-lines` limit in `.oxlintrc.json` is 600 until it splits into `capture.ts`, `tree.ts`, `trash.ts`.
 - A backup taken before database version 3 holds the excluded hosts as one `excludedDomains` array. `restoreSnapshot` drops that field, so a restore from such a backup loses the excluded hosts. The weekly backup replaces it within 7 days.
-- `e2e-firefox/pages.spec.ts` "imports \"URL | Title\" text and exports it back" fails about one run in two with `StaleElementReferenceError`. It uses no server.
 
 Lint rules not turned on:
 
