@@ -2,19 +2,27 @@ import type { Id } from '@savetab/core';
 import { DRAG_START, edgeScroll, swallowClick } from './drag.svelte';
 import { pick, pickOnly, selection } from './ui.svelte';
 
+/** What a row is picked as. A row in the trash is one kind, whether it is a link, a group, or a folder. */
+export type RowKind = 'tab' | 'group' | 'trash';
+
 /** A press on any of these keeps its own meaning: rows drag, controls click, the tree and floating panels stay put. */
 const NOT_EMPTY =
-  '[data-drag], a, button, input, select, textarea, label, summary, dialog, .tree, .top, .sync-bar, .menu, .float-bar';
+  '[data-drag], [data-nav], a, button, input, select, textarea, label, summary, dialog, .tree, .top, .sync-bar, .menu, .float-bar';
 
-/** The row a plain Ctrl/Cmd-click last picked or unpicked. Shift-click picks from here. */
+/** The row last picked or unpicked on its own. Shift-click picks from here. */
 let anchor: Id | null = null;
 
 /** Rows of one kind, top to bottom, as drawn. */
-function rows(kind: 'tab' | 'group'): HTMLElement[] {
+function rows(kind: RowKind): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>(`.list-page [data-nav="${kind}"]`)];
 }
 
-export function toggle(kind: 'tab' | 'group', id: Id): void {
+/** Have the next Shift-click pick from this row. */
+export function anchorAt(id: Id): void {
+  anchor = id;
+}
+
+export function toggle(kind: RowKind, id: Id): void {
   pick(kind, id, !selection.has(id));
   anchor = id;
 }
@@ -23,7 +31,7 @@ export function toggle(kind: 'tab' | 'group', id: Id): void {
  * Ctrl/Cmd-click toggles a row, Shift-click picks every row from the last toggled one, as in a file
  * manager. Returns whether the click was a selection, so the caller skips opening.
  */
-export function clickSelect(e: MouseEvent, kind: 'tab' | 'group', id: Id): boolean {
+export function clickSelect(e: MouseEvent, kind: RowKind, id: Id): boolean {
   if (e.shiftKey && anchor !== null) {
     const ids = rows(kind).map((r) => r.dataset.id!);
     const [a, b] = [ids.indexOf(anchor), ids.indexOf(id)];
@@ -39,9 +47,9 @@ export function clickSelect(e: MouseEvent, kind: 'tab' | 'group', id: Id): boole
 
 /**
  * Svelte action on the list: a press on empty page space that drags draws a rectangle, and the
- * links it touches become the selection. Shift, Ctrl, or Cmd adds them to it. A click there clears it.
+ * rows of `kind` it touches become the selection. Shift, Ctrl, or Cmd adds them to it. A click there clears it.
  */
-export function marquee(_list: HTMLElement) {
+export function marquee(_list: HTMLElement, kind: RowKind = 'tab') {
   function down(e: PointerEvent) {
     const target = e.target as Element;
     // The scroll bar belongs to the root element.
@@ -59,11 +67,11 @@ export function marquee(_list: HTMLElement) {
       const [left, right] = [Math.min(x, x0), Math.max(x, x0)];
       const [top, bottom] = [Math.min(y, y0 - scrollY), Math.max(y, y0 - scrollY)];
       Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
-      const hit = rows('tab').filter((row) => {
+      const hit = rows(kind).filter((row) => {
         const r = row.getBoundingClientRect();
         return r.right > left && r.left < right && r.bottom > top && r.top < bottom;
       });
-      pickOnly('tab', [...(adds ? base : []), ...hit.map((r) => r.dataset.id!)]);
+      pickOnly(kind, [...(adds ? base : []), ...hit.map((r) => r.dataset.id!)]);
       box.textContent = selection.size > 0 ? String(selection.size) : '';
     }
 
@@ -80,7 +88,7 @@ export function marquee(_list: HTMLElement) {
         box.remove();
         box = null;
         swallowClick();
-        if (!keep) pickOnly('tab', base);
+        if (!keep) pickOnly(kind, base);
       } else if (!adds) selection.clear();
     }
 

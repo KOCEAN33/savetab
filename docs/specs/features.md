@@ -9,7 +9,7 @@ Phase tags (`P1`-`P5`) refer to `docs/plans/onetab-parity.md`.
 - Folders contain folders and groups. savetab's have one level (`## Out of scope`). Groups contain tabs. A tab lives in exactly one group. `P1` stores folders, `P2` shows them.
 - Root list sorts pinned items first, then the rest in manual order. `P1`
 - Copies of the same URL share one title and one notes field across the whole list. `P2`
-- Trash holds deleted items until "Delete all trash". `P1`
+- Trash holds deleted items until "Delete all trash". Its rows select as the list's do, and a selection of links, groups, and folders moves back at once. `P1`
 - Quick list: a separate column of references to tabs or groups. Removing an item from it does not trash the item. `P2`
 
 ## Item flags

@@ -171,6 +171,8 @@
   "confirmEmptyTrash": "휴지통의 모든 항목을 완전히 삭제할까요?",
   "trashedAt": "{kind}, {date}에 삭제",
   "moveBack": "되돌리기",
+  "movedBack_one": "{n}개를 되돌렸습니다.",
+  "movedBack_other": "{n}개를 되돌렸습니다.",
   "menuDisplay": "savetab 보기",
   "menuSendCurrent": "이 탭만 savetab으로 보내기",
   "menuSendExcept": "이 탭을 뺀 모든 탭을 savetab으로 보내기",

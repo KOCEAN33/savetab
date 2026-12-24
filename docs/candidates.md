@@ -25,7 +25,7 @@ The user asked for these on 2026-11-12, to be done later.
 - On a 390px screen the selection bar wraps its 7 actions into 2 or 3 lines and covers the last rows. Every action, "Move to trash" included, looks the same.
 - Group heads use role `treeitem` for keyboard focus, but no element around them has role `tree`.
 - A menu opened near the bottom of the page covers the result line and its "Undo".
-- A trash row names no address and no folder, so a tab and a group that starts with it look alike.
+- A trash row names no address and no folder.
 - The import screen shows no count of links and groups before an import or an export.
 - A selection holds links or groups, so folders move one at a time.
 - Undo ignores a lock set after the change, and undoing a copy purges the copy even when another page moved it. No original link is lost.

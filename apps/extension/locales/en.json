@@ -171,6 +171,8 @@
   "confirmEmptyTrash": "Permanently delete everything in the trash?",
   "trashedAt": "{kind}, deleted {date}",
   "moveBack": "Move back",
+  "movedBack_one": "{n} item moved back.",
+  "movedBack_other": "{n} items moved back.",
   "menuDisplay": "Display savetab",
   "menuSendCurrent": "Send only this tab to savetab",
   "menuSendExcept": "Send all tabs except this tab to savetab",

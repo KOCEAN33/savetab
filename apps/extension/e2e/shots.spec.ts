@@ -99,6 +99,11 @@ for (const lang of ['en', 'ko'] as const)
           await list.goto(`chrome-extension://${extensionId}/onetab.html#${screen}`);
           await list.waitForTimeout(300);
           await shot(screen);
+          if (screen !== 'trash') continue;
+          await list.locator('.trash .row-icon').first().click();
+          await list.locator('.trash .row-icon').nth(1).click();
+          await list.locator('.trash .tab').last().hover();
+          await shot('trash-selected');
         }
         await list.goto(`chrome-extension://${extensionId}/send.html`);
         await list.waitForTimeout(300);

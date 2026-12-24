@@ -1,8 +1,7 @@
 /* Import and export, trash, the send popup, and the placeholder page. */
 
-/* Import and export, and trash: the screens beside the tree */
-.io h2,
-.trash h2 {
+/* Import and export */
+.io h2 {
   margin-bottom: var(--space-xs);
 }
 
@@ -53,38 +52,17 @@
   padding-left: 0;
 }
 
-.trash-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.trash-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-lg);
-  min-height: 44px;
-  border-bottom: 1px solid var(--color-line);
-}
-
-.trash-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-sm);
-  min-width: 0;
-}
-
+/* Trash: the list's rows, whose name picks the row, since a deleted link does not open. */
 .trash-name {
   display: flex;
+  flex: 0 1 auto;
   gap: var(--space-xs);
-  max-width: 100%;
   min-width: 0;
-}
-
-.trash-name.auto {
-  color: var(--color-weak);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
 }
 
 .trash-first {

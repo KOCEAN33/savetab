@@ -2,11 +2,13 @@ import { SvelteSet } from 'svelte/reactivity';
 import {
   placeItems,
   removeDuplicates,
+  restoreFromTrash,
   trashItems,
   undoChange,
   undoOf,
   type Id,
   type Item,
+  type ItemRecord,
   type ListView,
   type Place,
   type Tx,
@@ -23,18 +25,19 @@ export const editing = $state<{ title: Id | null; notes: Id | null }>({ title: n
 /** Items waiting for a destination in the move or copy dialog. */
 export const chooser = $state<{ ids: Id[]; mode: 'move' | 'copy' | null }>({ ids: [], mode: null });
 
-/** The picked links, or the picked groups. Never both, since they go to different places. */
+/** The picked links, or the picked groups, or picked rows of the trash. Never two of these, since they go to different places. */
 export const selection = new SvelteSet<Id>();
-let selectedKind: Item['kind'] = 'tab';
+type PickKind = Item['kind'] | 'trash';
+let selectedKind: PickKind = 'tab';
 
-export function pick(kind: Item['kind'], id: Id, on: boolean): void {
+export function pick(kind: PickKind, id: Id, on: boolean): void {
   if (selectedKind !== kind) selection.clear();
   selectedKind = kind;
   if (on) selection.add(id);
   else selection.delete(id);
 }
 
-export function pickOnly(kind: Item['kind'], ids: Iterable<Id>): void {
+export function pickOnly(kind: PickKind, ids: Iterable<Id>): void {
   const next = new Set(ids);
   selectedKind = kind;
   for (const id of selection) if (!next.has(id)) selection.delete(id);
@@ -47,6 +50,11 @@ export function picked(view: ListView): Item[] {
   const groups = view.groups(null);
   const all: Item[] = selectedKind === 'tab' ? groups.flatMap((g) => view.tabs(g.id)) : groups;
   return all.filter((i) => selection.has(i.id));
+}
+
+/** Picked rows of the trash, as drawn. */
+export function pickedTrash(view: ListView): ItemRecord[] {
+  return view.trashed.filter((r) => selection.has(r.id));
 }
 
 /**
@@ -141,6 +149,15 @@ export async function trash(items: Item[]): Promise<void> {
   await change(
     (tx) => trashItems(tx, ids),
     () => ({ text: t('trashedItems', { what: countOf(items[0]!.kind, ids.length) }) }),
+  );
+}
+
+/** Move rows of the trash back to where they were. It spends the selection. */
+export async function moveBack(ids: Id[]): Promise<void> {
+  selection.clear();
+  await change(
+    (tx) => restoreFromTrash(tx, ids),
+    () => ({ text: tn('movedBack', ids.length) }),
   );
 }
 

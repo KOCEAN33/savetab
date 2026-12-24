@@ -1,6 +1,6 @@
 import { updateItem, type Id, type ListView } from '@savetab/core';
 import { stepPlace } from './drop-target';
-import { toggle } from './row-select';
+import { toggle, type RowKind } from './row-select';
 import { act, placeAt } from './ui.svelte';
 
 /** Rows the arrow keys move between, in page order: the tree's names, or the list's group heads and links. */
@@ -43,7 +43,7 @@ export function navigate(e: KeyboardEvent, view: ListView, toParent: () => void)
   const kind = row.dataset.nav!;
   if (e.altKey) {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return false;
-    if (id) step(view, row, e.key === 'ArrowUp' ? -1 : 1);
+    if (id && kind !== 'trash') step(view, row, e.key === 'ArrowUp' ? -1 : 1);
     return true;
   }
   const all = rows(root);
@@ -62,8 +62,8 @@ export function navigate(e: KeyboardEvent, view: ListView, toParent: () => void)
       else return false;
       return true;
     case ' ':
-      if (target !== row || (kind !== 'tab' && kind !== 'group')) return false;
-      toggle(kind, id);
+      if (target !== row || !['tab', 'group', 'trash'].includes(kind)) return false;
+      toggle(kind as RowKind, id);
       return true;
     case 'ArrowLeft':
     case 'ArrowRight': {
