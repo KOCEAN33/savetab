@@ -5,7 +5,7 @@ import { By, until, type WebDriver, type WebElement } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
 import { test as base, expect } from 'vitest';
 
-const EXTENSION = path.resolve(import.meta.dirname, '../.output/firefox-mv3-e2e');
+export const EXTENSION = path.resolve(import.meta.dirname, '../.output/firefox-mv3-e2e');
 const GECKO_ID = 'savetab@kocean33';
 /** Pinned through the `extensions.webextensions.uuids` pref, so page URLs are known before install. */
 const UUID = '5a7e7ab0-0000-4000-8000-000000000e2e';

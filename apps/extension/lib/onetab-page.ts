@@ -20,7 +20,10 @@ async function findOneTab(): Promise<Browser.tabs.Tab | undefined> {
   return tabs.find((t) => t.url?.startsWith(onetabUrl()) && !VIEWS.some((v) => t.url!.endsWith(`#${v}`)));
 }
 
-/** Show the OneTab page in `windowId`, reusing an open one per the "Open OneTab" option. */
+/**
+ * Show the OneTab page in `windowId`, reusing an open one per the "Open OneTab" option. A pinned one
+ * stays in its window: Chrome unpins a tab it moves to another, and Firefox does not move it.
+ */
 export async function openOneTab(windowId?: number): Promise<void> {
   const existing = await findOneTab();
   if (!existing?.id) {
@@ -28,10 +31,8 @@ export async function openOneTab(windowId?: number): Promise<void> {
     return;
   }
   const { openOneTabMode } = await getDeviceSettings();
-  if (openOneTabMode === 'move' && windowId !== undefined && existing.windowId !== windowId) {
-    await browser.tabs.move(existing.id, { windowId, index: -1 });
-  }
+  const target = openOneTabMode === 'move' && !existing.pinned && windowId !== undefined ? windowId : existing.windowId;
+  if (existing.windowId !== target) await browser.tabs.move(existing.id, { windowId: target, index: -1 });
   await browser.tabs.update(existing.id, { active: true });
-  const target = openOneTabMode === 'move' && windowId !== undefined ? windowId : existing.windowId;
-  if (target !== undefined) await browser.windows.update(target, { focused: true });
+  await browser.windows.update(target, { focused: true });
 }

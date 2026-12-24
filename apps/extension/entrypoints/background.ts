@@ -6,6 +6,7 @@ import { hostnameOf, sendLink, sendTabs, sendTabTo, toggleExcluded } from '@/lib
 import { builtTargets, MENU_SEND, rebuildMenus, refreshExcludeItem, refreshSendTo, SEND_TO_PREFIX } from '@/lib/menus';
 import { omniboxSuggestions } from '@/lib/omnibox';
 import { onetabUrl, openOneTab } from '@/lib/onetab-page';
+import { reopenPinnedLists, savePinnedLists } from '@/lib/pinned-list';
 import { recentItem } from '@/lib/recent';
 import type { SendAction } from '@/lib/select';
 import { deviceSettingsItem, getDeviceSettings } from '@/lib/settings';
@@ -95,7 +96,11 @@ export default defineBackground(() => {
   });
   void restoreIfLost();
 
-  browser.runtime.onInstalled.addListener(() => void rebuildMenus());
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    void rebuildMenus();
+    // An update closes the extension's own tabs, pinned ones too.
+    if (reason === 'update') void reopenPinnedLists();
+  });
   browser.runtime.onStartup.addListener(async () => {
     await rebuildMenus();
     if ((await getDeviceSettings()).openAtStartup) await openOneTab();
@@ -109,7 +114,11 @@ export default defineBackground(() => {
   browser.tabs.onActivated.addListener(() => void refreshExcludeItem());
   browser.tabs.onUpdated.addListener((_id, change) => {
     if (change.url) void refreshExcludeItem();
+    if (change.url || change.pinned !== undefined) savePinnedLists();
   });
+  browser.tabs.onMoved.addListener(savePinnedLists);
+  browser.tabs.onAttached.addListener(savePinnedLists);
+  browser.tabs.onRemoved.addListener(savePinnedLists);
   browser.windows.onFocusChanged.addListener(() => void refreshExcludeItem());
   // liveQuery also sees writes from the list page.
   liveQuery(() => db.items.get(SETTINGS_ID)).subscribe(() => void refreshExcludeItem());

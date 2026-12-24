@@ -122,6 +122,8 @@ The default is the first value in each row, as observed on a fresh OneTab 2.24 i
 | Theme | automatic / light / dark | P3 |
 | Language | browser locale, ko and en first | P3 |
 
+A pinned list tab stays pinned. "Move OneTab tab to current window" leaves it in its window, and after an extension update, which closes the extension's tabs, savetab opens it again, pinned, in the same window.
+
 savetab does not open the list at browser startup unless the option is on. It adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
 
 ## Robustness
