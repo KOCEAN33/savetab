@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { expect, openPages, sendWindow, test } from './fixtures';
 
@@ -110,6 +112,10 @@ const STATES = [
   { name: 'a reset elsewhere', status: { error: 'rejoin' }, heading: 'Enter the new passphrase', text: 'reset on another device', action: 'Turn sync back on' },
   { name: 'changes that did not open', status: {}, skipped: [4, 9], heading: '2 changes unreadable', text: 'nothing is lost there', action: null },
 ];
+/** Never answers, so a cycle the background starts by itself ends in no status that replaces the stored one. */
+const silent = createServer(() => {}).listen(0, '127.0.0.1');
+silent.unref();
+
 for (const state of STATES) {
   test(`the first card tells ${state.name} and its action`, async ({ page, extensionId }) => {
     await open(page, extensionId);
@@ -128,9 +134,10 @@ for (const state of STATES) {
           }),
         rows,
       );
-    const account = { serverUrl: 'http://127.0.0.1:9', userId: 'u', deviceId: 'd', accessToken: 'a', refreshToken: 'r', keyGeneration: 1 };
+    const serverUrl = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+    const account = { serverUrl, userId: 'u', deviceId: 'd', accessToken: 'a', refreshToken: 'r', keyGeneration: 1 };
     await put([
-      { key: 'sync', value: { ...account, accountKey: 'unused' } },
+      { key: 'sync', value: { ...account, accountKey: new Uint8Array(32) } },
       { key: 'syncStatus', value: { at: 1_700_000_000_000, ...state.status } },
       { key: 'syncedAt', value: 1_700_000_000_000 },
       { key: 'skippedOps', value: state.skipped ?? [] },
