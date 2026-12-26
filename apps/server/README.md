@@ -33,7 +33,7 @@ DATABASE_URL_FILE=/path/to/url LISTEN_ADDR=:8080 OIDC_ISSUER=https://... go run 
 
 Tests run against a real Postgres, the server that `TEST_DATABASE_URL` names. Each test gets a database of its own from pgtestdb (`internal/platform/testdb`): a clone of a template that the migrations filled, dropped when the test passes. The role needs `CREATEDB`. A failed test keeps its database and logs its URL.
 
-`pnpm test` calls `scripts/test.sh`, which stops without `TEST_DATABASE_URL`. The variable names a Postgres the tests may fill, such as a local container, never a shared database. CI sets it to its Postgres service container.
+`pnpm test` calls `scripts/test.sh`, which stops without `TEST_DATABASE_URL`. The variable names a Postgres the tests may fill, such as a local container, never a shared database. CI sets it to a container it starts.
 
 ```bash
 docker run -d --name savetab-test-pg --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 postgres
