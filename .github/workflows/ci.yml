@@ -11,37 +11,73 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  app:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
-      OPENAPI_BASE: ${{ github.workspace }}/.openapi-base/apps/server/api/openapi.yaml
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # commitlint and gitleaks read the history.
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - &node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: pnpm install --frozen-lockfile
+      - &install
+        run: pnpm install --frozen-lockfile
+      - name: Install gitleaks
+        run: |
+          curl -sSfLo /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c
+          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+      - name: Commit headers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch has no commit before its push.
+          case "$BASE" in '' | 0000*) BASE=$(git merge-base origin/main HEAD) ;; esac
+          pnpm exec commitlint --from "$BASE" --to HEAD
+      - run: gitleaks git --redact
+      - run: pnpm test:app
+      - run: pnpm check:app
+      - run: pnpm lint:app
+      - name: Production builds hold no test hook
+        run: pnpm build && ! grep -rq savetabTest apps/extension/.output/chrome-mv3 apps/extension/.output/firefox-mv3
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TEST_DATABASE_URL: &database postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      OPENAPI_BASE: ${{ github.workspace }}/.openapi-base/apps/server/api/openapi.yaml
+    steps:
+      # A service container would hold up every step until its image is here. Each test makes a
+      # database, which is slow on the runner's disk, so the data stays in memory.
+      - &postgres
+        name: Start Postgres in the background
+        run: docker run -d --name postgres --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18 >/tmp/postgres.log 2>&1 &
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The contract oasdiff compares api/openapi.yaml with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .openapi-base
+          sparse-checkout: apps/server/api
+          persist-credentials: false
+      - *pnpm
+      - *node
+      - *install
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/server/go.mod
+          cache-dependency-path: apps/server/go.sum
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.15.0
@@ -50,7 +86,20 @@ jobs:
       - uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
         with:
           sqlc-version: 1.31.1
-      - run: scripts/install-python-tools.sh semgrep sqlfluff
+      # A cached build or venv belongs to one runner image.
+      - &image
+        run: echo "IMAGE=$ImageOS" >>"$GITHUB_ENV"
+      - id: python-tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/semgrep
+            ${{ runner.temp }}/sqlfluff
+          key: python-tools-${{ runner.os }}-${{ env.IMAGE }}-${{ hashFiles('.github/requirements/*.txt', 'scripts/install-python-tools.sh') }}
+      - if: steps.python-tools.outputs.cache-hit != 'true'
+        run: scripts/install-python-tools.sh semgrep sqlfluff
+      - if: steps.python-tools.outputs.cache-hit == 'true'
+        run: printf '%s\n' "$RUNNER_TEMP/semgrep/bin" "$RUNNER_TEMP/sqlfluff/bin" >>"$GITHUB_PATH"
       - name: Install conftest
         run: |
           curl -sSfLo /tmp/conftest.tgz https://github.com/open-policy-agent/conftest/releases/download/v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz
@@ -66,41 +115,62 @@ jobs:
           curl -sSfLo /tmp/oasdiff.tgz https://github.com/oasdiff/oasdiff/releases/download/v1.37.0/oasdiff_1.37.0_linux_amd64.tar.gz
           echo "eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c  /tmp/oasdiff.tgz" | sha256sum -c
           sudo tar -xzf /tmp/oasdiff.tgz -C /usr/local/bin oasdiff
-      # The contract oasdiff compares api/openapi.yaml with.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: main
-          path: .openapi-base
-          sparse-checkout: apps/server/api
-          persist-credentials: false
       - name: Install hadolint
         run: |
           curl -sSfLo /tmp/hadolint https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
           echo "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  /tmp/hadolint" | sha256sum -c
           sudo install -m 755 /tmp/hadolint /usr/local/bin/hadolint
-      - name: Install gitleaks
-        run: |
-          curl -sSfLo /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
-          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c
-          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
-      - name: Commit headers
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          # A new branch has no commit before its push.
-          case "$BASE" in '' | 0000*) BASE=$(git merge-base origin/main HEAD) ;; esac
-          pnpm exec commitlint --from "$BASE" --to HEAD
-      - run: gitleaks git --redact
       - run: hadolint apps/server/Dockerfile
       - run: docker build --check apps/server
-      - run: pnpm --filter @savetab/extension exec playwright install --with-deps chromium
-      - uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
+      - &postgres-ready
+        name: Wait for Postgres
+        run: timeout 60 bash -c 'until docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; do sleep 0.2; done' || { cat /tmp/postgres.log; exit 1; }
+      - run: pnpm test:server
+      - run: pnpm check:server
+      - run: pnpm lint:server
+
+  e2e:
+    name: e2e (${{ matrix.browser }} ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      # A suite keeps every core of its runner busy. Firefox gets two to end with the other jobs.
+      matrix:
+        include:
+          - { browser: chromium, shard: 1/1 }
+          - { browser: firefox, shard: 1/2 }
+          - { browser: firefox, shard: 2/2 }
+    env:
+      TEST_DATABASE_URL: *database
+      SAVETAB_E2E_SERVER: /tmp/savetab-e2e-server/savetab-e2e
+    steps:
+      - *postgres
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          firefox-version: latest
-      - run: pnpm test
-      - run: pnpm check
-      - run: pnpm lint
-      - run: pnpm test:e2e
-      - run: pnpm test:e2e:firefox
-      - name: Production builds hold no test hook
-        run: pnpm build && ! grep -rq savetabTest apps/extension/.output/chrome-mv3 apps/extension/.output/firefox-mv3
+          persist-credentials: false
+      - *image
+      # Before pnpm install, which adds files under apps/server to the hash.
+      - id: sync-server
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/savetab-e2e-server
+          key: e2e-server-${{ runner.os }}-${{ env.IMAGE }}-${{ hashFiles('apps/server/**') }}
+      - if: steps.sync-server.outputs.cache-hit != 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/server/go.mod
+          cache: false
+      - if: steps.sync-server.outputs.cache-hit != 'true'
+        run: mkdir /tmp/savetab-e2e-server && apps/server/scripts/build-e2e-server.sh "$SAVETAB_E2E_SERVER"
+      - *pnpm
+      - *node
+      - *install
+      # The runner image holds Firefox and geckodriver, and the system libraries Chromium needs.
+      - if: matrix.browser == 'chromium'
+        run: pnpm --filter @savetab/extension exec playwright install --no-shell chromium
+      - *postgres-ready
+      - if: matrix.browser == 'chromium'
+        run: pnpm test:e2e --shard=${{ matrix.shard }}
+      - if: matrix.browser == 'firefox'
+        run: firefox --version && pnpm test:e2e:firefox --shard=${{ matrix.shard }}
