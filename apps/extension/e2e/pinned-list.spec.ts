@@ -9,7 +9,7 @@ test('a pinned list stays pinned in its window when another window asks to move 
   }))!;
 
   await worker.evaluate(async () => {
-    await chrome.storage.local.set({ deviceSettings: { openOneTabMode: 'move' } });
+    await chrome.storage.local.set({ deviceSettings: { language: 'en', openOneTabMode: 'move' } });
     const other = await chrome.windows.create({ url: 'about:blank' });
     await (globalThis as any).savetabTest.onMenuClick({ menuItemId: 'display' }, other!.tabs![0]);
   });

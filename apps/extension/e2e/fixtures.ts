@@ -1,4 +1,4 @@
-import { test as base, chromium, type BrowserContext, type Locator, type Page, type Worker } from '@playwright/test';
+import { test as base, chromium, type BrowserContext, type CDPSession, type Locator, type Page, type Worker } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -26,25 +26,58 @@ server.unref();
 await new Promise((r) => server.once('listening', r));
 export const SITE = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-/** A browser with a fresh profile and the extension loaded. */
-export function launchProfile(): Promise<BrowserContext> {
-  return chromium.launchPersistentContext('', {
+/** A running browser with no extension in it. */
+export interface Browser {
+  context: BrowserContext;
+  cdp: CDPSession;
+}
+
+/** Start a browser and hand it to `use`. The tests of a worker share it, since a start costs more than most of them. */
+export async function withBrowser(use: (browser: Browser) => Promise<void>): Promise<void> {
+  const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
-    args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`],
+    // Without both, the browser refuses the `Extensions` commands.
+    args: ['--enable-unsafe-extension-debugging'],
+    ignoreDefaultArgs: ['--disable-extensions'],
   });
+  await use({ context, cdp: await context.browser()!.newBrowserCDPSession() });
+  await context.close();
+}
+
+/** Install the extension, in English, hand the browser to `use`, and leave it as it was. Removing the extension deletes all it stored. */
+export async function withExtension({ context, cdp }: Browser, use: (context: BrowserContext) => Promise<void>): Promise<void> {
+  const started = context.waitForEvent('serviceworker');
+  const { id } = (await cdp.send('Extensions.loadUnpacked', { path: EXTENSION })) as { id: string };
+  // Playwright's locale reaches a tab the extension opens only after it starts loading, so under
+  // "Automatic" that tab can show in the language of the machine.
+  await (await started).evaluate(() => chrome.storage.local.set({ deviceSettings: { language: 'en' } }));
+  await use(context);
+  // The browser ends with its last page.
+  const blank = await context.newPage();
+  const { targetInfo } = await (await context.newCDPSession(blank)).send('Target.getTargetInfo');
+  await cdp.send('Extensions.uninstall', { id });
+  // `context.pages()` learns of a tab the extension just opened only later, when the next test runs.
+  const { targetInfos } = await cdp.send('Target.getTargets');
+  for (const { type, targetId } of targetInfos)
+    if (type === 'page' && targetId !== targetInfo.targetId) await cdp.send('Target.closeTarget', { targetId });
+  await expect.poll(() => context.pages()).toEqual([blank]);
 }
 
 export async function workerOf(context: BrowserContext): Promise<Worker> {
   return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
 }
 
-export const test = base.extend<{ context: BrowserContext; worker: Worker; extensionId: string }>({
-  // Playwright requires an object pattern for the fixtures argument, even an empty one.
-  // oxlint-disable-next-line no-empty-pattern
-  context: async ({}, use) => {
-    const context = await launchProfile();
-    await use(context);
-    await context.close();
+export const test = base.extend<{ context: BrowserContext; worker: Worker; extensionId: string }, { firstBrowser: Browser }>({
+  firstBrowser: [
+    // Playwright requires an object pattern for the fixtures argument, even an empty one.
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await withBrowser(use);
+    },
+    { scope: 'worker' },
+  ],
+  context: async ({ firstBrowser }, use) => {
+    await withExtension(firstBrowser, use);
   },
   worker: async ({ context }, use) => {
     await use(await workerOf(context));

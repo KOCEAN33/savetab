@@ -1,12 +1,19 @@
 import { By, until, type WebDriver } from 'selenium-webdriver';
+import type { Driver } from 'selenium-webdriver/firefox.js';
 import { startSyncServer } from '../e2e/sync-server';
-import { evaluate, EXT, expect, find, test as base, texts, withFirefox, type Firefox } from './fixtures';
+import { evaluate, EXT, expect, find, test as base, texts, withDriver, withExtension, type Firefox } from './fixtures';
 
 /** Two Firefox profiles and a sync server that takes a login from either. */
-export const test = base.extend<{ second: Firefox; server: string }>({
-  // oxlint-disable-next-line no-empty-pattern
-  second: async ({}, use) => {
-    await withFirefox(use);
+export const test = base.extend<{ second: Firefox; server: string }, { secondDriver: Driver }>({
+  secondDriver: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await withDriver(use);
+    },
+    { scope: 'worker' },
+  ],
+  second: async ({ secondDriver }, use) => {
+    await withExtension(secondDriver, use);
   },
   // The redirect URI comes from the add-on id, so both profiles share it.
   server: async ({ ff }, use) => {

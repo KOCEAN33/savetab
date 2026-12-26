@@ -1,4 +1,4 @@
-import { expect, EXT, EXTENSION, onetabPage, openPages, test, type Firefox } from './fixtures';
+import { evaluate, expect, EXT, EXTENSION, onetabPage, openPages, test, type Firefox } from './fixtures';
 
 /** Open the list in a pinned tab of the site window, beside a site tab. */
 async function pinList(ff: Firefox, hash = ''): Promise<void> {
@@ -16,11 +16,20 @@ function currentTab({ driver }: Firefox): Promise<{ pinned: boolean; windowId: n
   return driver.executeAsyncScript('browser.tabs.getCurrent().then(arguments[0])');
 }
 
+/** Wait until the record of the pinned lists, written shortly after a tab changes, holds the screens `hashes`. */
+async function recorded(ff: Firefox, hashes: string[]): Promise<void> {
+  const urls = () =>
+    evaluate(ff, async () => {
+      const { pinnedLists = [] } = await browser.storage.local.get('pinnedLists');
+      return (pinnedLists as { url: string }[]).map((p) => p.url);
+    });
+  await expect.poll(urls).toEqual(hashes.map((h) => `${EXT}/onetab.html${h}`));
+}
+
 test('a pinned list comes back pinned, in its window and on its screen, after an update', async ({ ff }) => {
   await pinList(ff, '#trash');
   const before = await currentTab(ff);
-  // The record of the pinned tabs is written shortly after the tab changes.
-  await new Promise((r) => setTimeout(r, 2000));
+  await recorded(ff, ['#trash']);
   await ff.driver.switchTo().window(ff.siteWindow);
 
   // Firefox takes a second install of the same add-on as an update, and closes its pages.
@@ -31,14 +40,19 @@ test('a pinned list comes back pinned, in its window and on its screen, after an
 });
 
 test('a list closed by the user stays closed after an update', async ({ ff }) => {
-  await pinList(ff);
-  await new Promise((r) => setTimeout(r, 2000));
+  await pinList(ff, '#trash');
+  const closed = await ff.driver.getWindowHandle();
+  await pinList(ff, '#settings');
+  await recorded(ff, ['#trash', '#settings']);
+  await ff.driver.switchTo().window(closed);
   await ff.driver.close();
   await ff.driver.switchTo().window(ff.siteWindow);
-  await new Promise((r) => setTimeout(r, 2000));
+  await recorded(ff, ['#settings']);
 
   await ff.driver.installAddon(EXTENSION, true);
 
-  await new Promise((r) => setTimeout(r, 3000));
-  expect(await ff.driver.getAllWindowHandles()).toEqual([ff.siteWindow]);
+  // Lists reopen in the order of their tabs, so the closed one would be back before the other.
+  await onetabPage(ff);
+  expect(await currentTab(ff)).toMatchObject({ url: `${EXT}/onetab.html#settings` });
+  expect(await ff.driver.getAllWindowHandles()).toHaveLength(2);
 });

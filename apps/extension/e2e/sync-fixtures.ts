@@ -1,5 +1,5 @@
 import type { BrowserContext, Page, Worker } from '@playwright/test';
-import { test as base, expect, launchProfile, workerOf } from './fixtures';
+import { test as base, expect, withBrowser, withExtension, workerOf, type Browser } from './fixtures';
 import { startSyncServer } from './sync-server';
 
 export interface Profile {
@@ -16,15 +16,19 @@ async function profile(context: BrowserContext): Promise<Profile> {
 }
 
 /** Two browser profiles and a sync server that takes a login from either. */
-export const test = base.extend<{ first: Profile; second: Profile; server: string }>({
+export const test = base.extend<{ first: Profile; second: Profile; server: string }, { secondBrowser: Browser }>({
+  secondBrowser: [
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await withBrowser(use);
+    },
+    { scope: 'worker' },
+  ],
   first: async ({ context }, use) => {
     await use(await profile(context));
   },
-  // oxlint-disable-next-line no-empty-pattern
-  second: async ({}, use) => {
-    const context = await launchProfile();
-    await use(await profile(context));
-    await context.close();
+  second: async ({ secondBrowser }, use) => {
+    await withExtension(secondBrowser, async (context) => use(await profile(context)));
   },
   server: [
     // Both profiles load the extension from one path, so they share its id and redirect URI.

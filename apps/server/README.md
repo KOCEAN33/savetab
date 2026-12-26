@@ -36,7 +36,7 @@ Tests run against a real Postgres, the server that `TEST_DATABASE_URL` names. Ea
 `pnpm test` calls `scripts/test.sh`, which stops without `TEST_DATABASE_URL`. The variable names a Postgres the tests may fill, such as a local container, never a shared database. CI sets it to its Postgres service container.
 
 ```bash
-docker run -d --name savetab-test-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 postgres
+docker run -d --name savetab-test-pg --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 postgres
 export TEST_DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable'
 ```
 
@@ -44,7 +44,7 @@ export TEST_DATABASE_URL='postgres://postgres:postgres@127.0.0.1:5432/postgres?s
 
 ## Server for the extension's e2e tests
 
-`scripts/e2e-server.sh` builds and runs `cmd/savetab-e2e`: the API on a free local port, on a test database of its own, with an OIDC issuer it runs itself (`internal/platform/fakeoidc`) that logs every visitor in as one user. It prints its URL as the first line of stdout and drops the database on SIGTERM. `AUTH_REDIRECT_URIS` sets the redirect URIs a login may end at, which the script passes to the binary as arguments. It needs `TEST_DATABASE_URL`, as `scripts/test.sh` does.
+`scripts/build-e2e-server.sh <path>` builds `cmd/savetab-e2e`: the API on a free local port, on a test database of its own, with an OIDC issuer it runs itself (`internal/platform/fakeoidc`) that logs every visitor in as one user. It prints its URL as the first line of stdout and drops the database on SIGTERM. Its arguments are the redirect URIs a login may end at. It needs `TEST_DATABASE_URL`, as `scripts/test.sh` does.
 
 ## Layout
 

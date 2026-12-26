@@ -1,9 +1,9 @@
+import { test as base } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { By, until, type WebDriver, type WebElement } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
-import { test as base, expect } from 'vitest';
 
 export const EXTENSION = path.resolve(import.meta.dirname, '../.output/firefox-mv3-e2e');
 const GECKO_ID = 'savetab@kocean33';
@@ -28,47 +28,74 @@ export interface Firefox {
   controlWindow: string;
 }
 
-/** Start a Firefox on a fresh profile with the extension installed, and hand it to `use`. */
-export async function withFirefox(use: (ff: Firefox) => Promise<void>): Promise<void> {
-  const options = new firefox.Options().setPreference(
-    'extensions.webextensions.uuids',
-    JSON.stringify({ [GECKO_ID]: UUID }),
-  );
+/** Start a Firefox on a fresh profile and hand it to `use`. The tests of a worker share it, since a start costs more than most of them. */
+export async function withDriver(use: (driver: firefox.Driver) => Promise<void>): Promise<void> {
+  // The settings ask before a page that shows a recovery key closes, and removing the add-on waits for the answer.
+  const options = new firefox.Options().setPreference('dom.disable_beforeunload', true);
   if (!process.env.HEADED) options.addArguments('-headless');
   // Without system access Marionette refuses every command on a moz-extension:// page.
   const service = new firefox.ServiceBuilder().addArguments('--allow-system-access').build();
   // geckodriver starts Firefox on a fresh temporary profile and deletes it on quit.
   const driver = await firefox.Driver.createSession(options, service);
   try {
-    await driver.installAddon(EXTENSION, true);
-    const siteWindow = await driver.getWindowHandle();
-    await driver.switchTo().newWindow('window');
-    const controlWindow = await driver.getWindowHandle();
-    // Not a page of the list: savetab would show that one instead of opening the list.
-    await driver.get(`${EXT}/placeholder.html`);
-    // Firefox's own UI language would pick the page language under "Automatic". A page reloads itself
-    // when the setting changes or differs from the language kept in localStorage, and a reload under a
-    // test loses its elements. So both are set here, and the page is loaded again.
-    await driver.executeScript(
-      `localStorage.setItem('lang', 'en'); return browser.storage.local.set({ deviceSettings: { language: 'en' } })`,
-    );
-    await driver.get(`${EXT}/placeholder.html`);
-    await driver.switchTo().window(siteWindow);
-    await use({ driver, siteWindow, controlWindow });
+    await use(driver);
   } finally {
     await driver.quit();
   }
 }
 
-export const test = base.extend<{ ff: Firefox }>({
-  // Vitest requires an object pattern for the fixtures argument, even an empty one.
-  // oxlint-disable-next-line no-empty-pattern
-  ff: async ({}, use) => {
-    await withFirefox(use);
+/** Install the extension, hand the Firefox to `use`, and leave it as it was. Removing the add-on deletes all it stored. */
+export async function withExtension(driver: firefox.Driver, use: (ff: Firefox) => Promise<void>): Promise<void> {
+  // Firefox drops the UUID of an add-on it removes.
+  await driver.setContext(firefox.Context.CHROME);
+  await driver.executeScript(
+    `Services.prefs.setStringPref('extensions.webextensions.uuids', arguments[0])`,
+    JSON.stringify({ [GECKO_ID]: UUID }),
+  );
+  await driver.setContext(firefox.Context.CONTENT);
+  await driver.installAddon(EXTENSION, true);
+  const siteWindow = await driver.getWindowHandle();
+  await driver.switchTo().newWindow('window');
+  const controlWindow = await driver.getWindowHandle();
+  // Not a page of the list: savetab would show that one instead of opening the list.
+  await driver.get(`${EXT}/placeholder.html`);
+  // Firefox's own UI language would pick the page language under "Automatic". A page reloads itself
+  // when the setting changes or differs from the language kept in localStorage, and a reload under a
+  // test loses its elements. So both are set here, and the page is loaded again.
+  await driver.executeScript(
+    `localStorage.setItem('lang', 'en'); return browser.storage.local.set({ deviceSettings: { language: 'en' } })`,
+  );
+  await driver.get(`${EXT}/placeholder.html`);
+  await driver.switchTo().window(siteWindow);
+  await use({ driver, siteWindow, controlWindow });
+  // The test may have closed the window the driver was on, and Firefox ends with its last window.
+  await driver.switchTo().window((await driver.getAllWindowHandles())[0]!);
+  await driver.switchTo().newWindow('window');
+  const blank = await driver.getWindowHandle();
+  await driver.uninstallAddon(GECKO_ID);
+  for (const handle of await driver.getAllWindowHandles()) {
+    if (handle === blank) continue;
+    await driver.switchTo().window(handle);
+    await driver.close();
+  }
+  await driver.switchTo().window(blank);
+}
+
+export const test = base.extend<{ ff: Firefox }, { firstDriver: firefox.Driver }>({
+  firstDriver: [
+    // Playwright requires an object pattern for the fixtures argument, even an empty one.
+    // oxlint-disable-next-line no-empty-pattern
+    async ({}, use) => {
+      await withDriver(use);
+    },
+    { scope: 'worker' },
+  ],
+  ff: async ({ firstDriver }, use) => {
+    await withExtension(firstDriver, use);
   },
 });
 
-export { expect };
+export const expect = test.expect;
 
 /**
  * Run `fn` in the control window's extension page and return its result. `fn` is serialized,
@@ -144,6 +171,8 @@ export async function onetabPage({ driver }: Firefox): Promise<void> {
     })
     .toBeDefined();
   await driver.switchTo().window(handle!);
+  // A tab has its address before its page has loaded.
+  await driver.wait(until.elementLocated(By.css('main')), 5000);
 }
 
 export async function openUrls({ driver }: Firefox): Promise<string[]> {

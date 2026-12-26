@@ -62,8 +62,8 @@ test('the popup stays within 600px and scrolls its tab list, so the send button 
 test('the toolbar icon opens the send popup only with the popup toolbar action', async ({ worker, extensionId }) => {
   const popup = () => worker.evaluate(() => chrome.action.getPopup({}));
   await expect.poll(popup).toBe('');
-  await worker.evaluate(() => chrome.storage.local.set({ deviceSettings: { toolbarAction: 'popup' } }));
+  await worker.evaluate(() => chrome.storage.local.set({ deviceSettings: { language: 'en', toolbarAction: 'popup' } }));
   await expect.poll(popup).toBe(`chrome-extension://${extensionId}/send.html`);
-  await worker.evaluate(() => chrome.storage.local.set({ deviceSettings: { toolbarAction: 'sendWindow' } }));
+  await worker.evaluate(() => chrome.storage.local.set({ deviceSettings: { language: 'en', toolbarAction: 'sendWindow' } }));
   await expect.poll(popup).toBe('');
 });

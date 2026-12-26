@@ -278,8 +278,9 @@ test('the header signs in at once, and a canceled sign-in makes no device when i
   login.finish();
   // The browser closes the login window once the redirect lands.
   await expect.poll(() => windowIds(first)).toHaveLength(1);
-  await page.waitForTimeout(500);
-  expect(login.calls).toEqual(['GET /v2/authorizations', 'GET /answer']);
+  // The page would trade the code for tokens before it runs this request.
+  await page.evaluate((url) => fetch(url, { mode: 'no-cors' }), `${login.url}/last`);
+  expect(login.calls).toEqual(['GET /v2/authorizations', 'GET /answer', 'GET /last']);
   await expect(syncCard(page).getByRole('heading', { name: 'Use on several devices' })).toBeVisible();
   login.stop();
 });

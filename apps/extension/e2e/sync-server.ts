@@ -1,12 +1,10 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { defaultSettings, importAccountKey, keyProof, MemoryStore, sealOp, storeTabs, updateItem } from '@savetab/core';
 import { unwrapWithPassphrase } from '@savetab/core/passphrase';
 
-const SERVER_SCRIPT = path.resolve(import.meta.dirname, '../../server/scripts/e2e-server.sh');
 /** Where a login ends. No browser opens it here: the test reads the code from the redirect. */
 const REDIRECT = 'https://savetab-e2e.chromiumapp.org/';
 
@@ -24,10 +22,7 @@ export interface Login {
  * in as one user. `redirects` are the extension redirect URIs a login window may end at.
  */
 export async function startSyncServer(redirects: string[] = []): Promise<{ url: string; stop: () => Promise<void> }> {
-  const proc = spawn(SERVER_SCRIPT, {
-    env: { ...process.env, AUTH_REDIRECT_URIS: [REDIRECT, ...redirects].join(' ') },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
+  const proc = spawn(process.env.SAVETAB_E2E_SERVER!, [REDIRECT, ...redirects], { stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = once(proc, 'exit');
   const [url] = await Promise.race([
     once(createInterface(proc.stdout), 'line') as Promise<string[]>,

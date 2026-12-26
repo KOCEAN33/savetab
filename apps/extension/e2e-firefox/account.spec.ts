@@ -107,6 +107,8 @@ test('a device joins by the recovery key and sets a new passphrase, which the ne
 
   await openDevices(first.driver);
   await click(first.driver, 'Sign out');
+  // Signing in loads another page, which would cut off the request that removes the device.
+  await expect.poll(() => cardText(first.driver)).toContain('Use on several devices');
   await signIn(first, server, 'first again');
   await fill(first.driver, 'Passphrase', PASSPHRASE);
   await click(first.driver, 'Turn on sync');

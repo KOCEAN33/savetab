@@ -2,9 +2,9 @@
 
 ## Automated run
 
-`pnpm test:e2e:firefox`, from the repo root or `apps/extension`, is the Firefox check. It builds `wxt build -b firefox --mode e2e`, then runs the vitest specs in `apps/extension/e2e-firefox/` (config `e2e-firefox/vitest.config.ts`) against Firefox. Set `HEADED=1` to show the window.
+`pnpm test:e2e:firefox`, from the repo root or `apps/extension`, is the Firefox check. It builds `wxt build -b firefox --mode e2e`, then runs the specs in `apps/extension/e2e-firefox/` (config `e2e-firefox/playwright.config.ts`) against Firefox, several at a time. The Playwright runner only schedules them, and selenium-webdriver drives Firefox. Set `HEADED=1` to show the window.
 
-- Each test starts Firefox through `selenium-webdriver` and geckodriver on a fresh temporary profile, installs the build as a temporary add-on, and quits Firefox when the test ends, failed or not.
+- Each worker starts Firefox through `selenium-webdriver` and geckodriver on a fresh temporary profile. Each test installs the build as a temporary add-on and removes it at the end, which deletes all it stored. After a failed test the worker quits Firefox and starts another.
 - geckodriver runs with `--allow-system-access`. Without it Marionette refuses every command on a `moz-extension://` page with `UnsupportedOperationError`. Playwright cannot load Firefox extensions at all, and puppeteer over WebDriver BiDi hits the same refusal.
 - The pref `extensions.webextensions.uuids` pins the extension UUID, so the specs open `moz-extension://<uuid>/onetab.html` directly.
 - The toolbar code path runs through `globalThis.savetabTest` in the event-page background. A control window holds an extension page that calls `browser.runtime.getBackgroundPage()` (`evaluate` and `sendWindow` in `e2e-firefox/fixtures.ts`).
