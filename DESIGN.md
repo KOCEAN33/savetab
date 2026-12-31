@@ -125,7 +125,7 @@ The owner stores links, sorts them into groups, and later restores a whole group
 ## Layout
 
 - Spacing scale: 4, 8, 12, 16, 20, 32. Rows in a panel touch, panels sit 16 apart, and the two columns 32.
-- One frame for every screen, at most 900px wide: the header, then a 220px tree beside the content. At 640px and below the tree sits on top. Why: titles rarely need more width, and a wider row pulls a title and its address apart.
+- One frame for every screen, at most 1120px wide: the header, then a 220px tree beside the content. At 640px and below the tree sits on top. Why: it fills most of a laptop screen, so long titles show whole, and on a desktop a wider row would pull a title and its address apart.
 - A link row is 40px, a tree row 32px, a settings row 44px.
 - First thing the eye lands on: the link titles of the open place, or the inverted sync bar when there is one.
 

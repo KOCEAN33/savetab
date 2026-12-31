@@ -204,7 +204,7 @@ label:has(> input[type='checkbox'], > input[type='radio']) {
 /* The frame of the list page */
 .page {
   box-sizing: border-box;
-  max-width: 900px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: var(--space-xl) var(--space-lg) calc(6 * var(--space-xl));
 }
