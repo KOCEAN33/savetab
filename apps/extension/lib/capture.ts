@@ -13,7 +13,7 @@ import {
 import { transact } from './db';
 import { openOneTab } from './onetab-page';
 import { touchRecent } from './recent';
-import { selectTabs, type SendAction } from './select';
+import { isExtensionPage, selectTabs, type SendAction } from './select';
 import { getDeviceSettings, getSettings, setSettings } from './settings';
 
 /** Empty pages: OneTab closes them with the rest but does not store them. */
@@ -73,7 +73,10 @@ export async function sendTabs(action: SendAction, origin?: Browser.tabs.Tab): P
     browser.tabs.query({ windowType: 'normal' }),
   ]);
   const single = action === 'current';
-  const selected = selectTabs(action, windowTabs, allTabs);
+  const device = await getDeviceSettings();
+  const selected = selectTabs(action, windowTabs, allTabs).filter(
+    (t) => single || !device.skipExtensionPages || !isExtensionPage(t.url ?? ''),
+  );
   // A single-tab send ignores browser tab groups.
   const groups = single ? undefined : await browserGroups(selected);
   const candidates = selected.map((t) => toNewTab(t, groups));
@@ -87,7 +90,7 @@ export async function sendTabs(action: SendAction, origin?: Browser.tabs.Tab): P
 
   await transact((tx) => (single ? storeIntoFirstGroup(tx, storable, settings) : storeTabs(tx, storable, settings)));
   // Open the list before closing tabs, so a fully stored window stays open on it.
-  if (!single && (await getDeviceSettings()).openAfterStore) await openOneTab(windowId);
+  if (!single && device.openAfterStore) await openOneTab(windowId);
   await browser.tabs.remove([...storable, ...blanks].flatMap((t) => (t.id === undefined ? [] : [t.id])));
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { selectTabs, type TabLike } from './select';
+import { isExtensionPage, selectTabs, type TabLike } from './select';
 
 const tab = (id: number, extra: Partial<TabLike> = {}): TabLike => ({
   id,
@@ -40,5 +40,14 @@ describe('selectTabs', () => {
   it('sends every tab of every window for allWindows', () => {
     const other = [tab(10, { windowId: 2, index: 0 })];
     expect(ids(selectTabs('allWindows', win, [...win, ...other]))).toEqual([0, 1, 2, 3, 4, 10]);
+  });
+});
+
+describe('isExtensionPage', () => {
+  it('is true for the pages of any browser\'s extensions, and for no other address', () => {
+    const pages = ['chrome-extension://abc/options.html', 'moz-extension://abc/a.html', 'safari-web-extension://abc/a.html', 'extension://abc/a.html'];
+    expect(pages.map(isExtensionPage)).toEqual([true, true, true, true]);
+    const others = ['https://keep.example/chrome-extension://x', 'chrome://extensions/', 'about:addons', ''];
+    expect(others.map(isExtensionPage)).toEqual([false, false, false, false]);
   });
 });

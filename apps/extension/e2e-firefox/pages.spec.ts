@@ -3,7 +3,7 @@ import { EXT, expect, find, test, texts } from './fixtures';
 
 test('a setting applies at once and persists across a reload', async ({ ff: { driver } }) => {
   await driver.get(`${EXT}/options.html`);
-  const more = async () => (await find(driver, By.xpath(`//summary[normalize-space()='12 more settings']`))).click();
+  const more = async () => (await find(driver, By.xpath(`//summary[normalize-space()='13 more settings']`))).click();
   const address = () => find(driver, By.xpath(`//label[starts-with(normalize-space(), 'Address beside a link')]/select`));
   await more();
   expect(await (await address()).getAttribute('value')).toBe('domain');

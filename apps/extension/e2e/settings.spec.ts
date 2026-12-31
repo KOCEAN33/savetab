@@ -8,7 +8,7 @@ const open = async (page: Page, extensionId: string) => {
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 };
 
-// The names and the split are the wireframe's: six in view, twelve behind the disclosure.
+// The names and the split are the wireframe's: six in view, thirteen behind the disclosure.
 const IN_VIEW = [
   'When you click the toolbar icon',
   'Restored links in the list',
@@ -19,6 +19,7 @@ const IN_VIEW = [
 ];
 const MORE = [
   'Save pinned tabs too',
+  'Skip pages of browser extensions',
   'Skip links already saved',
   'Update the title when a link is saved again',
   'Open the list after saving',
@@ -36,19 +37,20 @@ const THIS_DEVICE = [
   'When you click the toolbar icon',
   'Theme',
   'Language',
+  'Skip pages of browser extensions',
   'Open the list after saving',
   'Open the list when the browser starts',
   'When the list is already open',
   'Right-click menu on web pages',
 ];
 
-test('six settings are in view and twelve more open, and the ones of this device say so', async ({ page, extensionId }) => {
+test('six settings are in view and thirteen more open, and the ones of this device say so', async ({ page, extensionId }) => {
   await open(page, extensionId);
   const row = (name: string) => page.locator('.setting', { hasText: name });
   for (const name of IN_VIEW) await expect(row(name)).toBeVisible();
   for (const name of MORE) await expect(row(name)).toBeHidden();
 
-  await page.getByText('12 more settings').click();
+  await page.getByText('13 more settings').click();
   for (const name of MORE) await expect(row(name)).toBeVisible();
   for (const name of [...IN_VIEW, ...MORE]) {
     await expect(row(name).getByText('This device', { exact: true })).toHaveCount(THIS_DEVICE.includes(name) ? 1 : 0);
@@ -57,15 +59,17 @@ test('six settings are in view and twelve more open, and the ones of this device
 
 test('a select and a checkbox apply at once and survive a reload', async ({ page, extensionId }) => {
   await open(page, extensionId);
-  await page.getByText('12 more settings').click();
+  await page.getByText('13 more settings').click();
   await page.getByLabel('Where a group opens').selectOption('This window');
   await page.getByLabel('Save pinned tabs too').check();
+  await page.getByLabel('Skip pages of browser extensions').check();
   await page.getByLabel('Open the list after saving').uncheck();
 
   await page.reload();
-  await page.getByText('12 more settings').click();
+  await page.getByText('13 more settings').click();
   await expect(page.getByLabel('Where a group opens')).toHaveValue('current');
   await expect(page.getByLabel('Save pinned tabs too')).toBeChecked();
+  await expect(page.getByLabel('Skip pages of browser extensions')).toBeChecked();
   await expect(page.getByLabel('Open the list after saving')).not.toBeChecked();
 });
 
@@ -101,6 +105,30 @@ test('a site added in place is not saved, and is saved again once removed', asyn
   await openPages(context, ['now-saved']);
   await sendWindow(worker);
   await expect.poll(stored).toBeGreaterThan(0);
+});
+
+test('an extension page is saved unless the setting skips it, and then stays open', async ({ context, worker, extensionId }) => {
+  const FOREIGN = `chrome-extension://${'a'.repeat(32)}/page.html`;
+  const foreignTabs = () => worker.evaluate(async (url) => (await chrome.tabs.query({})).filter((t) => t.url === url).length, FOREIGN);
+  const openForeign = async () => {
+    await worker.evaluate((url) => chrome.tabs.create({ url, active: false }), FOREIGN);
+    await expect.poll(foreignTabs).toBe(1);
+  };
+  await openForeign();
+  await openPages(context, ['first']);
+  await sendWindow(worker);
+  await expect.poll(foreignTabs).toBe(0);
+
+  const page = await context.newPage();
+  await open(page, extensionId);
+  await page.getByText('13 more settings').click();
+  await page.getByLabel('Skip pages of browser extensions').check();
+  await openForeign();
+  const last = await openPages(context, ['second']);
+  const closed = last.waitForEvent('close');
+  await sendWindow(worker);
+  await closed;
+  expect(await foreignTabs()).toBe(1);
 });
 
 // Heading, words, and action of each stored state, from docs/specs/ui-constraints.md and the plan.

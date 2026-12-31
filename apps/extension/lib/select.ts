@@ -20,6 +20,11 @@ export interface TabLike {
 
 const NO_GROUP = -1;
 
+/** A page of any extension: `chrome-extension:`, `moz-extension:`, `safari-web-extension:`, or Edge's `extension:`. */
+export function isExtensionPage(url: string): boolean {
+  return /^([a-z]+-)*extension:/i.test(url);
+}
+
 /** Which open tabs an action sends, given the current window's tabs and every window's tabs. */
 export function selectTabs<T extends TabLike>(action: SendAction, windowTabs: T[], allTabs: T[]): T[] {
   const active = windowTabs.find((t) => t.active);

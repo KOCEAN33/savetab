@@ -103,6 +103,12 @@
       onchange={(on) => setSettings({ pinnedTabs: on ? 'allow' : 'skip' })}
     />
     <Toggle
+      device
+      label={t('extensionPagesSkip')}
+      on={device.skipExtensionPages}
+      onchange={(on) => setDeviceSettings({ skipExtensionPages: on })}
+    />
+    <Toggle
       label={t('duplicatesReject')}
       on={s.duplicates === 'reject'}
       onchange={(on) => setSettings({ duplicates: on ? 'reject' : 'allow' })}

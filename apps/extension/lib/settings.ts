@@ -8,6 +8,8 @@ export interface DeviceSettings {
   openAtStartup: boolean;
   contextMenu: boolean;
   openAfterStore: boolean;
+  /** Extensions differ by browser. "Send only this tab" ignores it, as it does the excluded hosts. */
+  skipExtensionPages: boolean;
   openOneTabMode: 'switch' | 'move';
   theme: 'auto' | 'light' | 'dark';
   /** 'auto' follows the browser UI language. */
@@ -19,6 +21,7 @@ export const defaultDeviceSettings: DeviceSettings = {
   openAtStartup: false,
   contextMenu: true,
   openAfterStore: true,
+  skipExtensionPages: false,
   openOneTabMode: 'switch',
   theme: 'auto',
   language: 'auto',

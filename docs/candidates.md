@@ -11,12 +11,6 @@ Deferred work, not scheduled.
 - Notes have an emoji picker shortcut. features.md does not say what the shortcut does or opens.
 - Group date line format is `M/D/YY h:mm AM/PM - <relative time>`, such as `11/9/26 8:09 PM - just now`. savetab shows the month and day, with the full date and time in a tooltip.
 
-## User requests not yet built
-
-The user asked for these on 2026-11-12, to be done later.
-
-- An option to leave extension pages (`chrome-extension://`, `moz-extension://`, and similar) out of a send. Today only savetab's own pages and the empty pages in `BLANK_PAGES` (`apps/extension/lib/capture.ts`) are skipped.
-
 ## UI review findings left open
 
 - The send popup opens on a filter label, with no heading. It shows an empty box when 0 tabs qualify, and another under "Existing group" when the list has no group.

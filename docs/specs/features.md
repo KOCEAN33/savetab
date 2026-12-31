@@ -124,7 +124,7 @@ The default is the first value in each row, as observed on a fresh OneTab 2.24 i
 
 A pinned list tab stays pinned. "Move OneTab tab to current window" leaves it in its window, and after an extension update, which closes the extension's tabs, savetab opens it again, pinned, in the same window.
 
-savetab does not open the list at browser startup unless the option is on. It adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow.
+savetab does not open the list at browser startup unless the option is on. It adds "after storing tabs: show the list / stay" as an option. OneTab has it only in its popup flow. It also adds "skip pages of browser extensions", off by default and kept per device. "Send only this tab" ignores it, as it ignores the excluded sites.
 
 ## Robustness
 
