@@ -24,7 +24,24 @@
 .io-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-xs);
+}
+
+.io-place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin-right: var(--space-xs);
+  white-space: nowrap;
+}
+
+/* A long group name is cut in the closed select. */
+.io-place select {
+  min-width: 0;
+  max-width: 320px;
+  text-overflow: ellipsis;
 }
 
 .io-status:empty {

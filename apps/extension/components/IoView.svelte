@@ -7,16 +7,44 @@
     importGroups,
     parseImportText,
     type BookmarkFolder,
+    type Id,
     type ListView,
   } from '@savetab/core';
   import { transact } from '@/lib/db';
+  import { groupsOf } from '@/lib/drop-target';
   import { t, tn } from '@/lib/i18n';
   import { linksFromHtml } from '@/lib/links-in';
+  import { allFolders, folderName, itemName } from '@/lib/names';
 
   let { view }: { view: ListView } = $props();
 
+  /** "Unsorted" first, then every folder. */
+  const folders = $derived([
+    { id: null, name: t('unsorted') },
+    ...allFolders(view).map((f) => ({ id: f.id, name: folderName(view, f) })),
+  ]);
+
+  const EVERYWHERE = 'everywhere';
+  const UNSORTED = 'unsorted';
+  let chosenSource = $state<Id>(EVERYWHERE);
+  const sources = $derived([
+    { id: EVERYWHERE, name: t('everywhere') },
+    ...folders.flatMap(({ id, name }) => [
+      { id: id ?? UNSORTED, name },
+      ...groupsOf(view, id).map((g) => ({ id: g.id, name: `${name} / ${itemName(view, g)}` })),
+    ]),
+  ]);
+  // A place trashed since it was chosen is no longer listed.
+  const source = $derived(sources.some((s) => s.id === chosenSource) ? chosenSource : EVERYWHERE);
+  const exportedGroups = $derived.by(() => {
+    if (source === EVERYWHERE) return view.groups(null);
+    if (source === UNSORTED) return groupsOf(view, null);
+    const item = view.get(source);
+    return item?.kind === 'group' ? [item] : view.groups(source);
+  });
+
   const exported = $derived(
-    exportText(view.groups(null).map((g) => view.tabs(g.id).map((t) => ({ url: t.url, title: view.title(t) })))),
+    exportText(exportedGroups.map((g) => view.tabs(g.id).map((t) => ({ url: t.url, title: view.title(t) })))),
   );
   let copiedText = $state<string>();
 
@@ -28,6 +56,8 @@
 
   let input = $state('');
   let result = $state('');
+  let chosenFolder = $state<Id | null>(null);
+  const destination = $derived(folders.some((f) => f.id === chosenFolder) ? chosenFolder : null);
 
   async function runImport() {
     const groups = parseImportText(input);
@@ -36,7 +66,7 @@
       result = t('noLinksFound');
       return;
     }
-    await transact((tx) => importGroups(tx, groups.map((g) => g.map((t) => ({ ...t, favIconUrl: '' })))));
+    await transact((tx) => importGroups(tx, groups.map((g) => g.map((t) => ({ ...t, favIconUrl: '' }))), destination));
     result = t('imported', { tabs: tn('tabCount', count), groups: tn('groupCount', groups.length) });
     input = '';
   }
@@ -107,7 +137,7 @@
       result = t('readingListEmpty');
       return;
     }
-    await transact((tx) => importGroups(tx, [entries.map((e) => ({ url: e.url, title: e.title, favIconUrl: '' }))]));
+    await transact((tx) => importGroups(tx, [entries.map((e) => ({ url: e.url, title: e.title, favIconUrl: '' }))], destination));
     result = t('imported', { tabs: tn('tabCount', entries.length), groups: tn('groupCount', 1) });
   }
 </script>
@@ -143,6 +173,12 @@
     onpaste={pasteRich}
   ></textarea>
   <p class="io-actions">
+    <label class="io-place">
+      {t('importInto')}
+      <select value={destination ?? ''} onchange={(e) => (chosenFolder = e.currentTarget.value || null)}>
+        {#each folders as f (f.id)}<option value={f.id ?? ''}>{f.name}</option>{/each}
+      </select>
+    </label>
     <button class="link-button" onclick={runImport}>{t('import')}</button>
     <button class="link-button" onclick={loadBookmarks}>{t('importBookmarks')}</button>
     {#if hasReadingList}
@@ -162,6 +198,12 @@
   <h2>{t('exportTitle')}</h2>
   <textarea class="io-text" rows="5" readonly aria-label={t('exportedLinks')} value={exported}></textarea>
   <p class="io-actions">
+    <label class="io-place">
+      {t('exportFrom')}
+      <select value={source} onchange={(e) => (chosenSource = e.currentTarget.value)}>
+        {#each sources as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+      </select>
+    </label>
     <button class="link-button" onclick={copyExport}>{copiedText === exported ? t('copied') : t('copy')}</button>
   </p>
 </section>

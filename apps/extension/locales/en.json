@@ -192,6 +192,8 @@
   "linksToImport": "Links to import",
   "importPlaceholder": "https://example.com | Title\nA blank line starts a new group",
   "import": "Import",
+  "importInto": "Import to",
+  "exportFrom": "Export from",
   "noLinksFound": "No links found. Each line needs a URL with its protocol, such as https://example.com | Title",
   "imported": "Imported {tabs} in {groups}.",
   "importBookmarks": "From bookmarks",

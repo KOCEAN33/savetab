@@ -26,11 +26,9 @@ Deferred work, not scheduled.
 - The device name can only be set at sign-in, since the server has no rename.
 - The extension icon is blue, and the design has no hue.
 - `mergeGroups` in core has no UI caller. A group dropped on another lands beside it, where OneTab merges the two.
-- Importing 12,000 lines on the import screen did not finish within 2 minutes. Not measured since the screen was rebuilt.
 
 ## Open choices and code follow-ups
 
-- features.md lists two `P1` items that are not built: export from a chosen location (the import and export screen exports the whole root) and an import destination (import always lands at the root).
 - `e2e/account.spec.ts` "a removed device keeps its list" failed once in Chromium and passed the next 11 runs alone and a full run. Its error was not kept, and no cause is known.
 - The Firefox GUI check has not covered P2 multi-select, sort, collapse, paging, or keyboard navigation. Chromium e2e covers them.
 

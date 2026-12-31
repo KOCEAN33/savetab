@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, newFolder, test, treeRow } from './fixtures';
 
 test('a rich text paste on the import page becomes "URL | Title" lines', async ({ context, extensionId }) => {
   const page = await context.newPage();
@@ -11,6 +11,43 @@ test('a rich text paste on the import page becomes "URL | Title" lines', async (
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
   });
   await expect(box).toHaveValue('https://a.example/ | Alpha post\nhttps://b.example/x | Beta');
+});
+
+test('an import lands in the chosen folder, and an export holds only the chosen place', async ({ context, extensionId }) => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/onetab.html`);
+  await newFolder(page, 'Work');
+  await page.goto(`chrome-extension://${extensionId}/onetab.html#io`);
+  const box = page.getByRole('textbox', { name: 'Links to import' });
+  const add = async (text: string, to: string) => {
+    await box.fill(text);
+    await page.getByLabel('Import to').selectOption(to);
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await expect(box).toHaveValue('');
+  };
+  await add('https://a.example/ | A', 'Unsorted');
+  await add('https://b.example/ | B\n\nhttps://c.example/ | C', 'Work');
+
+  const exported = page.getByRole('textbox', { name: 'Exported links' });
+  const from = page.getByLabel('Export from');
+  await from.selectOption('Unsorted');
+  await expect(exported).toHaveValue('https://a.example/ | A\n');
+  await from.selectOption('Work');
+  await expect(exported).toHaveValue('https://b.example/ | B\n\nhttps://c.example/ | C\n');
+  await from.selectOption('Work / C');
+  await expect(exported).toHaveValue('https://c.example/ | C\n');
+
+  // A folder trashed on another page gives way to the whole list and to "Unsorted".
+  await from.selectOption('Work');
+  const other = await context.newPage();
+  await other.goto(`chrome-extension://${extensionId}/onetab.html`);
+  await treeRow(other, 'Work').locator('.tree-name').click();
+  await other.getByRole('button', { name: 'More actions for Work' }).click();
+  await other.getByRole('menuitem', { name: 'Move to trash' }).click();
+  await expect(exported).toHaveValue('https://a.example/ | A\n');
+  await box.fill('https://d.example/ | D');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(exported).toHaveValue('https://d.example/ | D\n\nhttps://a.example/ | A\n');
 });
 
 test('a chosen bookmark folder imports with its sub-folders as top-level "Parent / Child" folders', async ({

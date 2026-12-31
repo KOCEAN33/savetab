@@ -192,6 +192,8 @@
   "linksToImport": "가져올 링크",
   "importPlaceholder": "https://example.com | 제목\n빈 줄마다 새 그룹",
   "import": "가져오기",
+  "importInto": "가져올 위치",
+  "exportFrom": "내보낼 위치",
   "noLinksFound": "링크가 없습니다. 각 줄에 프로토콜이 붙은 URL이 있어야 합니다. 예: https://example.com | Title",
   "imported": "{groups}에 {tabs}을(를) 가져왔습니다.",
   "importBookmarks": "북마크에서",
