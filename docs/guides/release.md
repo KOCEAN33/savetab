@@ -1,16 +1,28 @@
 # Release
 
-A push to `main` runs `.github/workflows/release.yml`. It runs the CI checks, then python-semantic-release with `releaserc.toml`. When a commit since the last tag calls for a release, it publishes a GitHub Release on `KOCEAN33/savetab` with the assets of `scripts/package-release.mjs`, and pushes the sync server image `ghcr.io/kocean33/savetab:<version>`, and deploys that image to the homelab (`apps/server/README.md` § Deployment). The extension and the server share the version.
+Every change goes to `develop`, where `.github/workflows/ci.yml` checks each push and nothing is published. `main` holds released commits only. Moving it runs `.github/workflows/release.yml`, which:
+
+1. stops unless `ci.yml` passed for that commit on `develop`;
+2. computes the next version with python-semantic-release and `releaserc.toml`, and ends there when no commit since the last tag raises one;
+3. builds the sync server image, scans it for vulnerabilities, pushes it as `ghcr.io/kocean33/savetab:<version>`, and tags the commit `v<version>`;
+4. publishes a GitHub Release on `KOCEAN33/savetab` with the assets of `scripts/package-release.mjs`;
+5. deploys the image to the homelab (`apps/server/README.md` § Deployment).
+
+The extension and the server share the version. `.github/workflows/image-scan.yml` scans the deployed image again each week.
 
 ## Cut a release
 
-Push Conventional Commits to `main`. No version or tag is set by hand.
+```bash
+git push origin <sha>:main
+```
 
-- The release job writes the version into `apps/extension/package.json`, which the manifest version comes from, commits it as `chore(release): <version>`, and tags that commit `v<version>`.
-- A commit typed `feat`, `fix`, `perf`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, or `test` raises the patch. A breaking commit, with `!` after its type or scope or a `BREAKING CHANGE:` footer, raises the minor. The major stays 0.
+`<sha>` is the head of a push to `develop` whose CI passed. No version or tag is set by hand, and the run commits to neither branch. To release the head of `main` again after a run that did not start, run the workflow by hand: `gh workflow run release.yml --ref main`.
+
+- The publish job writes the version into `apps/extension/package.json` of its own checkout, which the manifest version comes from. The committed file keeps an older version, so a local build shows that one.
+- A commit typed `feat`, `fix`, `perf`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, or `test` raises the patch. A breaking commit, with `!` after its type or scope or a `BREAKING CHANGE:` footer, raises the minor. The major rises only through the `major` input of a run by hand, on the owner's order.
 - CI holds every commit header to those ten types with commitlint (`commitlint.config.mjs`).
 - A failed `publish` job is safe to run again: AMO takes a version once, so `scripts/package-release.mjs` reads the signed xpi back from AMO when the submission fails.
-- To see the version the next push would get: `uvx --from python-semantic-release semantic-release -c releaserc.toml --noop version --print`.
+- To see the version the next release would get, on a checkout of `main` moved to the commit: `uvx --from python-semantic-release semantic-release -c releaserc.toml --noop version --print`.
 
 To build the same assets locally, run `node scripts/package-release.mjs` from the repo root. The assets land in `apps/extension/.output/release/`. Without the AMO env variables it skips signing.
 
@@ -21,7 +33,7 @@ To build the same assets locally, run `node scripts/package-release.mjs` from th
 | `savetab-<version>-chrome.zip` | The Chrome build. Its manifest `key` fixes the extension id at `mjkkpkbgjflhjgdkhhnejpjcdkfcpmkb` on every unpacked install, so sync sign-in works. |
 | `savetab-<version>-firefox.xpi` | The Firefox build, signed by AMO on the unlisted channel. It carries `update_url`, so it updates itself. |
 | `savetab-<version>-firefox.zip` | The unsigned Firefox build. It replaces the xpi when the AMO secrets are missing. |
-| `savetab-<version>-sources.zip` | `git archive` of the tagged commit, with the lockfile. AMO receives it as the source upload. |
+| `savetab-<version>-sources.zip` | The tagged commit, with the release version in `apps/extension/package.json`. AMO receives it as the source upload. |
 | `updates.json` | The Firefox update manifest. Its `update_link` points at this tag's xpi. |
 
 A release without a signed xpi is a prerelease and has no `updates.json`. GitHub's `releases/latest` skips prereleases, so installed copies keep updating from the last signed release.

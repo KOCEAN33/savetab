@@ -41,6 +41,7 @@ Deferred work, not scheduled.
 
 ## Sync server follow-ups
 
+- `charts/savetab` has no `values.schema.json`, so Helm ignores a misspelled value in silence. Add the schema with the next chart change.
 - A refresh token used twice answers 401 and nothing else. Revoking the device on a reused token would cut off a thief who refreshed first.
 - `GET /v2/authorizations` stores one `logins` row per request without a bearer token or a rate limit. Rows expire after 10 minutes and the next start deletes them.
 - The server logs in through one issuer and gives an account to anyone that issuer logs in. `identities` is keyed by `(issuer, subject)`, so a second issuer or an allow list can join.

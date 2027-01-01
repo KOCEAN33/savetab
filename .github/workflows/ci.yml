@@ -1,11 +1,10 @@
 name: CI
 
+# Every push off main. release.yml releases a commit only when this workflow passed for it on develop.
 on:
   push:
-    # release.yml runs these checks on main.
     branches-ignore: [main]
   pull_request:
-  workflow_call:
 
 permissions:
   contents: read
@@ -39,8 +38,9 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          # A new branch has no commit before its push.
-          case "$BASE" in '' | 0000*) BASE=$(git merge-base origin/main HEAD) ;; esac
+          # A push that creates the branch has no commit before it, and after a rewrite of the
+          # branch the checkout lacks that commit.
+          git cat-file -e "$BASE^{commit}" || BASE=$(git merge-base origin/main HEAD)
           pnpm exec commitlint --from "$BASE" --to HEAD
       - run: gitleaks git --redact
       - run: pnpm test:app
@@ -60,11 +60,11 @@ jobs:
       # database, which is slow on the runner's disk, so the data stays in memory.
       - &postgres
         name: Start Postgres in the background
-        run: docker run -d --name postgres --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18 >/tmp/postgres.log 2>&1 &
+        run: docker run -d --name postgres --tmpfs /var/lib/postgresql -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18.7-trixie@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc >/tmp/postgres.log 2>&1 &
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The contract oasdiff compares api/openapi.yaml with.
+      # The released contract, which oasdiff compares api/openapi.yaml with.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -120,8 +120,14 @@ jobs:
           curl -sSfLo /tmp/hadolint https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64
           echo "c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507  /tmp/hadolint" | sha256sum -c
           sudo install -m 755 /tmp/hadolint /usr/local/bin/hadolint
-      - run: hadolint apps/server/Dockerfile
-      - run: docker build --check apps/server
+      - name: Dockerfile
+        run: |
+          if grep -E '^FROM ' apps/server/Dockerfile | grep -v '@sha256:'; then
+            echo "::error::a base image has no digest"
+            exit 1
+          fi
+          hadolint apps/server/Dockerfile
+          docker build --check apps/server
       - &postgres-ready
         name: Wait for Postgres
         run: timeout 60 bash -c 'until docker exec postgres pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; do sleep 0.2; done' || { cat /tmp/postgres.log; exit 1; }

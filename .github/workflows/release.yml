@@ -1,50 +1,173 @@
 name: Release
 
+# A push to main is a release: main moves only by a fast-forward to a develop commit whose checks
+# passed. A run by hand releases the head of main again, for a release that did not start. A run whose
+# commits raise no version builds and deploys nothing, and passes.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      major:
+        description: Raise the major version. Only on the owner's order.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+# Two releases at once would compute the same next version.
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  checks:
-    uses: ./.github/workflows/ci.yml
+  develop-checks:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: read
+      actions: read
+    steps:
+      - name: The commit passed its checks on develop
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          got=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b develop -e push -c "$GITHUB_SHA" \
+            --json conclusion -q '.[0].conclusion // ""')
+          if [ "$got" != success ]; then
+            echo "::error::ci.yml has no passing run on develop for $GITHUB_SHA (got '${got:-no run}')"
+            exit 1
+          fi
 
-  # Makes the release commit and the tag v<version> when a commit since the last tag calls for one.
-  release:
-    needs: checks
+  version:
+    needs: develop-checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     outputs:
-      released: ${{ steps.version.outputs.released }}
-      version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
+      released: ${{ steps.planned.outputs.released }}
+      version: ${{ steps.planned.outputs.version }}
+      force: ${{ steps.level.outputs.force }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The branch head, since a run that waited in the group starts behind the last release commit.
-          ref: main
           fetch-depth: 0
           persist-credentials: false
-      - run: scripts/install-python-tools.sh semantic-release
-      # The GitHub Release is made by the publish job, with the assets.
-      - id: version
-        run: semantic-release -c releaserc.toml version --no-changelog --no-vcs-release
+
+      # Computes the next version and changes nothing.
+      - id: next
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          config_file: releaserc.toml
+          no_operation_mode: true
+          commit: false
+
+      # releaserc.toml turns a breaking change into a minor only below 1.0.0. From 1.0.0 on the tool
+      # raises the major for one, so the runs below are told to raise the minor instead.
+      - id: level
+        name: Only the major input raises the major
         env:
-          GH_TOKEN: ${{ github.token }}
+          MAJOR: ${{ inputs.major }}
+          RELEASED: ${{ steps.next.outputs.released }}
+          NEXT: ${{ steps.next.outputs.version }}
+          PREVIOUS: ${{ steps.next.outputs.previous_version }}
+        run: |
+          force=
+          if [ "$MAJOR" = true ]; then
+            force=major
+          elif [ "$RELEASED" = true ] && [ -n "$PREVIOUS" ] && [ "${NEXT%%.*}" != "${PREVIOUS%%.*}" ]; then
+            force=minor
+          fi
+          echo "force=$force" >> "$GITHUB_OUTPUT"
+
+      # The version the release job tags, known before its build. Changes nothing either.
+      - id: planned
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          config_file: releaserc.toml
+          force: ${{ steps.level.outputs.force }}
+          no_operation_mode: true
+          commit: false
+
+  # The sync server as ghcr.io/kocean33/savetab:<version>. The tag comes last, so a version that is
+  # tagged has a scanned image in the registry. GitHub-hosted: the lab runs no self-hosted runner.
+  release:
+    needs: version
+    if: needs.version.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          context: git
+          images: ghcr.io/kocean33/savetab
+          flavor: latest=false
+          tags: type=semver,pattern={{version}},value=${{ needs.version.outputs.version }}
+
+      # Loaded without attestations, which the runner's image store cannot hold. The push below builds
+      # from this job's layers.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/server
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          load: true
+          provenance: false
+          sbom: false
+          tags: app:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: No vulnerability of a gated level has a fix
+        run: scripts/scan-image.sh app:scan
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/server
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          push: true
+          sbom: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # The GitHub Release is made by the publish job, with the assets.
+      - uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          config_file: releaserc.toml
+          force: ${{ needs.version.outputs.force }}
+          commit: false
+          tag: true
+          push: true
+          vcs_release: false
+          changelog: false
 
   publish:
-    needs: release
-    if: needs.release.outputs.released == 'true'
+    needs: [version, release]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -52,8 +175,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.tag }}
+          ref: refs/tags/v${{ needs.version.outputs.version }}
           persist-credentials: false
+      # The manifest version comes from this file. Staged, since the sources zip is made from the index.
+      - name: Stamp the version into the build checkout
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          jq --arg version "$VERSION" '.version = $version' apps/extension/package.json > package.json.tmp
+          mv package.json.tmp apps/extension/package.json
+          git add apps/extension/package.json
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           cache: true
@@ -64,7 +195,7 @@ jobs:
       - id: package
         run: node scripts/package-release.mjs
         env:
-          RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          RELEASE_TAG: v${{ needs.version.outputs.version }}
           AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
       # An unsigned release is a prerelease, so releases/latest/download/updates.json
@@ -72,7 +203,7 @@ jobs:
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release.outputs.tag }}
+          TAG: v${{ needs.version.outputs.version }}
           DIR: ${{ steps.package.outputs.dir }}
           SIGNED: ${{ steps.package.outputs.signed }}
         run: |
@@ -86,60 +217,11 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
             --notes-file "$DIR/notes.md" --generate-notes "${flags[@]}" "${assets[@]}"
 
-  # The sync server as ghcr.io/kocean33/savetab:<version>. GitHub-hosted: the lab runs
-  # no self-hosted runner. homelab-workloads savetab/envs/prod.yaml names the tag to deploy.
-  image:
-    needs: release
-    if: needs.release.outputs.released == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.release.outputs.tag }}
-          persist-credentials: false
-
-      # The release commit, which github.sha does not name.
-      - id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/kocean33/savetab
-          flavor: latest=false
-          tags: type=semver,pattern={{version}},value=${{ needs.release.outputs.version }}
-          labels: org.opencontainers.image.revision=${{ steps.commit.outputs.sha }}
-
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/server
-          build-args: |
-            VERSION=${{ needs.release.outputs.version }}
-            COMMIT=${{ steps.commit.outputs.sha }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
   # Points homelab-workloads' prod at the release: image.tag names the image and chartRevision
   # the chart of the same version. Argo CD rolls it out. Pushes as the kocean33-homelab-ci
   # GitHub App, whose token is scoped here to homelab-workloads.
   deploy:
-    needs: [release, image]
-    if: needs.release.outputs.released == 'true'
+    needs: [version, release]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: deploy-prod
@@ -147,11 +229,12 @@ jobs:
       contents: read
     steps:
       - id: app
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.HOMELAB_APP_CLIENT_ID }}
           private-key: ${{ secrets.HOMELAB_APP_PRIVATE_KEY }}
           repositories: homelab-workloads
+          permission-contents: write
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -161,7 +244,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.release.outputs.tag }}
+          ref: refs/tags/v${{ needs.version.outputs.version }}
           path: release
           sparse-checkout: |
             scripts
@@ -180,7 +263,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           BOT: ${{ steps.app.outputs.app-slug }}[bot]
-          VERSION: ${{ needs.release.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           values=savetab/envs/prod.yaml
           appset=savetab/appset.yaml

@@ -46,8 +46,10 @@ const asset = (name) => join(releaseDir, `savetab-${version}-${name}`);
 copyFileSync(wxtZip('chrome'), asset('chrome.zip'));
 
 // The wxt sources zip holds only apps/extension, without packages/core or the lockfile,
-// so a reviewer cannot rebuild from it. The tagged commit is the full buildable tree.
-run('git', ['archive', '--format=zip', `--prefix=savetab-${version}/`, '-o', asset('sources.zip'), 'HEAD'], {
+// so a reviewer cannot rebuild from it. The index is the full buildable tree: the checked-out commit,
+// plus the version the release workflow stages in apps/extension/package.json.
+const tree = execFileSync('git', ['write-tree'], { cwd: root, encoding: 'utf8' }).trim();
+run('git', ['archive', '--format=zip', `--prefix=savetab-${version}/`, '-o', asset('sources.zip'), tree], {
   cwd: root,
 });
 

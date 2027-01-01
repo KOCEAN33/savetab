@@ -12,7 +12,7 @@ fi
 
 pnpm exec spectral lint api/openapi.yaml --ruleset api/.spectral.yaml --fail-severity warn
 
-# OPENAPI_BASE is the default branch's contract. CI checks that branch out to name it.
+# OPENAPI_BASE is the released contract, the one on main. CI checks that branch out to name it.
 base="${OPENAPI_BASE:-}"
 if [[ -z "$base" ]]; then
   base="$(mktemp)"
