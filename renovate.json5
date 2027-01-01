@@ -1,0 +1,35 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // pinGitHubActionDigests keeps the SHA-pinned actions in .github/workflows current.
+  extends: ["config:recommended", "helpers:pinGitHubActionDigests"],
+  // A push to develop only runs the checks. A release is a fast-forward of main.
+  baseBranchPatterns: ["develop"],
+  timezone: "Asia/Seoul",
+  // Branch creation window: Saturday morning, once a week.
+  schedule: ["* 6-11 * * 6"],
+  dependencyDashboard: { enabled: true },
+  separateMajorMinor: true,
+  separateMultipleMajor: true,
+  packageRules: [
+    { matchUpdateTypes: ["major"], addLabels: ["major"] },
+    {
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+      groupName: "non-major",
+      automerge: true,
+      automergeType: "branch",
+    },
+    // The wait gives a hijacked release time to be found and pulled.
+    { matchDatasources: ["npm"], minimumReleaseAge: "3 days" },
+    // svelte-check 4 rejects TypeScript 7.
+    { matchPackageNames: ["typescript"], allowedVersions: "<7" },
+  ],
+  customManagers: [
+    {
+      // The tool images that scripts and workflows start with docker run.
+      customType: "regex",
+      managerFilePatterns: ["/^scripts/.+\\.sh$/", "/^\\.github/workflows/.+\\.ya?ml$/"],
+      matchStrings: ["(?<depName>[a-z0-9./-]+):(?<currentValue>v?[0-9][\\w.-]*)@(?<currentDigest>sha256:[a-f0-9]{64})"],
+      datasourceTemplate: "docker",
+    },
+  ],
+}
