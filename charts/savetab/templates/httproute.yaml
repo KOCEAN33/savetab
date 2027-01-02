@@ -15,7 +15,7 @@ spec:
       kind: Gateway
       name: {{ .name }}
       namespace: {{ .namespace }}
-      sectionName: {{ required "httpRoute.parentRefs[].sectionName is required" .sectionName }}
+      sectionName: {{ .sectionName }}
     {{- end }}
   hostnames:
     - {{ required "host is required" .Values.host }}
