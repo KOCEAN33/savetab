@@ -49,3 +49,5 @@ httpRoute:
   parentRefs:
     - name: homelab
       namespace: gateway
+      # The Gateway listener the route attaches to. Without one it also answers on the clear-text http.
+      sectionName: https

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lints charts/savetab and holds its rendered Deployment to the policies in charts/savetab/policy.
+# Lints charts/savetab and holds its rendered objects to the policies in charts/savetab/policy.
 set -euo pipefail
 cd "$(dirname "$0")/../charts/savetab"
 
