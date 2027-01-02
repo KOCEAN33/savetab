@@ -34,14 +34,16 @@ jobs:
           curl -sSfLo /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c
           sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+      # semantic-release reads the version bump from the commit headers. Every commit main lacks is
+      # checked, so a bad header fails each later push too.
       - name: Commit headers
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          # A push that creates the branch has no commit before it, and after a rewrite of the
-          # branch the checkout lacks that commit.
-          git cat-file -e "$BASE^{commit}" || BASE=$(git merge-base origin/main HEAD)
-          pnpm exec commitlint --from "$BASE" --to HEAD
+          BASE=$(git merge-base "$BASE" "$HEAD_SHA")
+          # commitlint refuses an empty range, such as develop just created from main.
+          [ "$BASE" = "$(git rev-parse "$HEAD_SHA")" ] || pnpm exec commitlint --from "$BASE" --to "$HEAD_SHA"
       - run: gitleaks git --redact
       - run: pnpm test:app
       - run: pnpm check:app

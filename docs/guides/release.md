@@ -20,7 +20,8 @@ git push origin <sha>:main
 
 - The publish job writes the version into `apps/extension/package.json` of its own checkout, which the manifest version comes from. The committed file keeps an older version, so a local build shows that one.
 - A commit typed `feat`, `fix`, `perf`, `build`, `chore`, `ci`, `docs`, `style`, `refactor`, or `test` raises the patch. A breaking commit, with `!` after its type or scope or a `BREAKING CHANGE:` footer, raises the minor. The major rises only through the `major` input of a run by hand, on the owner's order.
-- CI holds every commit header to those ten types with commitlint (`commitlint.config.mjs`).
+- CI holds the header of every commit `main` lacks to those ten types with commitlint (`commitlint.config.mjs`).
+- To roll back a bad release, revert its commit on `develop` and release again. Title the commit `fix: revert <subject>`: git's own `Revert "..."` raises no version, so CI refuses it.
 - A failed `publish` job is safe to run again: AMO takes a version once, so `scripts/package-release.mjs` reads the signed xpi back from AMO when the submission fails.
 - To see the version the next release would get, on a checkout of `main` moved to the commit: `uvx --from python-semantic-release semantic-release -c releaserc.toml --noop version --print`.
 
